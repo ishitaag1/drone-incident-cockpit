@@ -348,8 +348,25 @@ export interface MapDebugDrone {
 declare global {
   interface Window {
     /** Read-only view of what the incident map has drawn, for user-level tests. */
-    __incidentMap?: { drones(): MapDebugDrone[] };
+    __incidentMap?: { drones(): MapDebugDrone[]; markers(): MapDebugMarker[] };
   }
+}
+
+export interface MapDebugMarker {
+  id: string;
+  latitude: number;
+  longitude: number;
+  label: string;
+}
+
+function drawnMarkers(layer: Cesium.CustomDataSource): MapDebugMarker[] {
+  const time = Cesium.JulianDate.now();
+  return layer.entities.values.flatMap((e) => {
+    const p = e.position?.getValue(time);
+    if (!p) return [];
+    const c = Cesium.Cartographic.fromCartesian(p);
+    return [{ id: String(e.id), latitude: Cesium.Math.toDegrees(c.latitude), longitude: Cesium.Math.toDegrees(c.longitude), label: String(e.label?.text?.getValue(time) ?? '') }];
+  });
 }
 
 /** Reads drone positions back from the drawn entities (not from the store), so a test sees what the user sees. */
@@ -373,15 +390,73 @@ function drawnDrones(viewer: Cesium.Viewer): MapDebugDrone[] {
   return out;
 }
 
+/** A marker drawn in its own data source, so `syncEntities` (which owns `viewer.entities`) never removes it. */
+export interface OverlayMarker {
+  id: string;
+  latitude: number;
+  longitude: number;
+  label: string;
+  /** mine / others / pending (not yet stored) / failed */
+  tone: 'mine' | 'others' | 'pending' | 'failed';
+}
+
+const MARKER_COLOR: Record<OverlayMarker['tone'], Cesium.Color> = {
+  mine: Cesium.Color.fromCssColorString('#6d8ad3'),
+  others: Cesium.Color.fromCssColorString('#f16722'),
+  pending: Cesium.Color.fromCssColorString('#ffffff').withAlpha(0.5),
+  failed: Cesium.Color.fromCssColorString('#f8473a'),
+};
+
+function syncOverlay(viewer: Cesium.Viewer, layer: Cesium.CustomDataSource, markers: OverlayMarker[]): void {
+  const keep = new Set(markers.map((m) => m.id));
+  for (const e of layer.entities.values.slice()) if (!keep.has(String(e.id))) layer.entities.remove(e);
+  for (const m of markers) {
+    const e = layer.entities.getOrCreateEntity(m.id);
+    e.position = new Cesium.ConstantPositionProperty(Cesium.Cartesian3.fromDegrees(m.longitude, m.latitude, 0));
+    e.point = new Cesium.PointGraphics({
+      pixelSize: 14,
+      color: MARKER_COLOR[m.tone],
+      outlineColor: Cesium.Color.WHITE,
+      outlineWidth: 2,
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    });
+    e.label = new Cesium.LabelGraphics({
+      text: m.label,
+      font: '12px Inter, sans-serif',
+      fillColor: Cesium.Color.WHITE,
+      showBackground: true,
+      backgroundColor: MARKER_COLOR[m.tone].withAlpha(0.85),
+      backgroundPadding: new Cesium.Cartesian2(6, 3),
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+      pixelOffset: new Cesium.Cartesian2(0, -12),
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    });
+  }
+  viewer.scene.requestRender();
+}
+
 interface CesiumMapProps {
   /** Decorates drone labels (e.g. with freshness) and re-syncs every second so labels age without new data. */
   droneLabelState?: DroneLabelState;
   /** Exposes `window.__incidentMap` (read-only). */
   exposeDebug?: boolean;
   testId?: string;
+  /** Incident markers to draw. */
+  overlayMarkers?: OverlayMarker[];
+  /** When set, a map click picks a location (instead of selecting a drone). */
+  onPick?: (p: { latitude: number; longitude: number }) => void;
+  /** Fly to this point whenever `seq` changes. */
+  focus?: { latitude: number; longitude: number; seq: number } | null;
 }
 
-export function CesiumMap({ droneLabelState, exposeDebug = false, testId }: CesiumMapProps = {}) {
+export function CesiumMap({ droneLabelState, exposeDebug = false, testId, overlayMarkers, onPick, focus }: CesiumMapProps = {}) {
+  const overlayRef = useRef<Cesium.CustomDataSource | null>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  const markersRef = useRef(overlayMarkers);
+  markersRef.current = overlayMarkers;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Cesium.Viewer | null>(null);
   const [view, setViewState] = useState<MapView>('3d');
@@ -402,7 +477,23 @@ export function CesiumMap({ droneLabelState, exposeDebug = false, testId }: Cesi
     const lastPanSeq = { current: 0 };
 
     const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+    const overlay = new Cesium.CustomDataSource('incident-markers');
+    void viewer.dataSources.add(overlay);
+    overlayRef.current = overlay;
+    if (markersRef.current) syncOverlay(viewer, overlay, markersRef.current);
+
     handler.setInputAction((movement: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+      const pickCb = onPickRef.current;
+      if (pickCb) {
+        // Ground under the cursor (terrain-aware), falling back to the ellipsoid on flat terrain.
+        const ray = viewer.camera.getPickRay(movement.position);
+        const cart =
+          (ray && viewer.scene.globe.pick(ray, viewer.scene)) ?? viewer.camera.pickEllipsoid(movement.position, viewer.scene.globe.ellipsoid);
+        if (!cart) return;
+        const c = Cesium.Cartographic.fromCartesian(cart);
+        pickCb({ latitude: Cesium.Math.toDegrees(c.latitude), longitude: Cesium.Math.toDegrees(c.longitude) });
+        return;
+      }
       const picked = viewer.scene.pick(movement.position);
       const entityId = picked?.id instanceof Cesium.Entity ? String(picked.id.id) : null;
       if (!entityId) return;
@@ -419,17 +510,45 @@ export function CesiumMap({ droneLabelState, exposeDebug = false, testId }: Cesi
       panToDevice(viewer, state, lastPanSeq, ground);
     });
     const ageTimer = decorate ? setInterval(() => syncEntities(viewer, useTelemetryStore.getState(), flownHome, ground, labels), 1000) : null;
-    if (exposeDebug) window.__incidentMap = { drones: () => (viewer.isDestroyed() ? [] : drawnDrones(viewer)) };
+    if (exposeDebug) {
+      window.__incidentMap = {
+        drones: () => (viewer.isDestroyed() ? [] : drawnDrones(viewer)),
+        markers: () => (viewer.isDestroyed() ? [] : drawnMarkers(overlay)),
+      };
+    }
 
     return () => {
       unsubscribe();
       if (ageTimer) clearInterval(ageTimer);
       if (exposeDebug) delete window.__incidentMap;
       handler.destroy();
+      overlayRef.current = null;
       viewerRef.current = null;
       viewer.destroy();
     };
   }, [decorate, exposeDebug]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const overlay = overlayRef.current;
+    if (viewer && overlay && overlayMarkers) syncOverlay(viewer, overlay, overlayMarkers);
+  }, [overlayMarkers]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || !focus) return;
+    const height = Math.max(viewer.camera.positionCartographic.height, PAN_MIN_HEIGHT_M);
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(focus.longitude, focus.latitude, Math.min(height, 2000)),
+      orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO, roll: 0 },
+      duration: 0.8,
+    });
+  }, [focus]);
+
+  useEffect(() => {
+    const canvas = viewerRef.current?.scene.canvas;
+    if (canvas) canvas.style.cursor = onPick ? 'crosshair' : '';
+  }, [onPick]);
 
   const choose = (next: MapView) => {
     const viewer = viewerRef.current;

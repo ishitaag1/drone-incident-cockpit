@@ -11,6 +11,9 @@ import { useIncidentLive } from '../incidents/useIncidentLive';
 import { useSubmit } from '../incidents/useSubmit';
 import { INCIDENT_TESTIDS as T, WORKSPACE_TESTIDS as W, participantRowTestId } from '../testids';
 import { DroneWorkspace } from '../components/incident/DroneWorkspace';
+import { ChatPanel } from '../components/incident/ChatPanel';
+import { MarkerPanel } from '../components/incident/MarkerPanel';
+import { useCollaboration } from '../incidents/useCollaboration';
 
 const NAME_MAX = 60;
 
@@ -47,6 +50,9 @@ export function IncidentPage() {
     },
     [id],
   );
+
+  const inWorkspace = phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending';
+  useCollaboration(id, inWorkspace ? session : null);
 
   const sync = useIncidentLive(id, phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending' ? session : null, dropSession);
 
@@ -370,8 +376,14 @@ export function IncidentPage() {
                 </>
               )}
             </section>
+            {session && (
+              <>
+                <MarkerPanel incidentId={id} session={session} participants={participants} ended={ended} />
+                <ChatPanel incidentId={id} session={session} participants={participants} ended={ended} />
+              </>
+            )}
             </div>
-            <DroneWorkspace />
+            <DroneWorkspace incidentId={id} meId={session?.participantId ?? ''} canMark={!ended && phase.kind === 'joined'} />
           </div>
         )}
       </main>

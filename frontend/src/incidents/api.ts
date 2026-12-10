@@ -1,5 +1,9 @@
 import { PARTICIPANT_TOKEN_HEADER } from '@cockpit/protocol';
 import type {
+  AddMarkerRequest,
+  ChatMessage,
+  MapMarker,
+  PostMessageRequest,
   Incident,
   IncidentEvent,
   IncidentSnapshot,
@@ -26,6 +30,14 @@ export const incidentApi = {
     ),
   leave: (id: string, token: string) =>
     apiFetch<{ ok: true }>(`/api/incidents/${encodeURIComponent(id)}/leave`, { method: 'POST', headers: auth(token) }),
+  addMarker: (id: string, token: string, body: AddMarkerRequest) =>
+    apiFetch<{ marker: MapMarker }>(`/api/incidents/${encodeURIComponent(id)}/markers`, { method: 'POST', headers: auth(token), body }).then(
+      (r) => r.marker,
+    ),
+  postMessage: (id: string, token: string, body: PostMessageRequest) =>
+    apiFetch<{ message: ChatMessage }>(`/api/incidents/${encodeURIComponent(id)}/messages`, { method: 'POST', headers: auth(token), body }).then(
+      (r) => r.message,
+    ),
   end: (id: string, token: string) =>
     apiFetch<{ incident: Incident }>(`/api/incidents/${encodeURIComponent(id)}/end`, { method: 'POST', headers: auth(token) }).then(
       (r) => r.incident,

@@ -75,6 +75,40 @@ export const WORKSPACE_TESTIDS = {
   map: 'incident-map',
 } as const;
 
+/** Collaboration: chat and markers. */
+export const CHAT_TESTIDS = {
+  panel: 'chat-panel',
+  list: 'chat-list',
+  empty: 'chat-empty',
+  pending: 'chat-pending',
+  retry: 'chat-retry',
+  dismiss: 'chat-dismiss',
+  form: 'chat-form',
+  input: 'chat-input',
+  send: 'chat-send',
+  toAll: 'chat-to-all',
+  /** + participant id */
+  toPrefix: 'chat-to-',
+} as const;
+
+export const MARKER_TESTIDS = {
+  panel: 'marker-panel',
+  list: 'marker-list',
+  empty: 'marker-empty',
+  place: 'marker-place',
+  cancel: 'marker-cancel',
+  placingHint: 'marker-placing-hint',
+  form: 'marker-form',
+  label: 'marker-label',
+  send: 'marker-send',
+  pending: 'marker-pending',
+  retry: 'marker-retry',
+  dismiss: 'marker-dismiss',
+} as const;
+
+export const chatMessageTestId = (id: string) => `chat-msg-${id}`;
+export const markerRowTestId = (id: string) => `marker-row-${id}`;
+
 export const incidentDroneRowTestId = (id: string) => `incident-drone-row-${id}`;
 export const droneFieldTestId = (key: string) => `drone-field-${key}`;
 

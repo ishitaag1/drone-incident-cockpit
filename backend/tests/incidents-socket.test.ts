@@ -139,6 +139,31 @@ describe('incident socket rooms', () => {
     expect(JSON.stringify(caraRec.got)).not.toContain('for ben');
   });
 
+  it('a retried marker is broadcast once, and never reaches another incident', async () => {
+    const a = await http().post('/api/incidents').send({ title: 'Incident A', name: 'Asha' });
+    const b = await http().post('/api/incidents').send({ title: 'Incident B', name: 'Dev' });
+    const aId = a.body.snapshot.incident.id as string;
+    const bId = b.body.snapshot.incident.id as string;
+    const aSock = await connect();
+    const bSock = await connect();
+    const aRec = recorder(aSock);
+    const bRec = recorder(bSock);
+    await joinRoom(aSock, aId, a.body.token, 2);
+    await joinRoom(bSock, bId, b.body.token, 2);
+
+    const body = { location: { latitude: 18.56, longitude: 73.69 }, label: 'smoke', opId: 'retry-me' };
+    const first = await http().post(`/api/incidents/${aId}/markers`).set(H, a.body.token).send(body);
+    const retry = await http().post(`/api/incidents/${aId}/markers`).set(H, a.body.token).send(body);
+    expect(retry.body.marker.id).toBe(first.body.marker.id);
+    await http().post(`/api/incidents/${aId}/messages`).set(H, a.body.token).send({ text: 'only for A' });
+
+    const events = await aRec.until(2);
+    await new Promise((r) => setTimeout(r, 150)); // give any stray duplicate time to arrive
+    expect(aRec.got.map((e) => e.type)).toEqual(['marker.added', 'message.posted']);
+    expect(events[0]).toMatchObject({ seq: 3, actorId: a.body.participant.id });
+    expect(bRec.got).toEqual([]);
+  });
+
   it('keeps the retained incidents topic up to date for the lobby', async () => {
     const s = await connect();
     const first = new Promise<IncidentSummary[]>((r) => s.once(INCIDENTS_TOPIC, r));
