@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
+import { defect } from '../defects';
 import { newOpId } from './session';
 
 export interface SubmitState {
@@ -25,8 +26,11 @@ export function useSubmit<A extends unknown[], T>(fn: (opId: string, ...args: A)
 
   const run = useCallback(
     async (...args: A): Promise<T | undefined> => {
-      if (inFlight.current) return undefined;
+      // Injected defect D1: no in-flight guard and a fresh opId per click, so a double-click
+      // sends two independent submissions.
+      if (inFlight.current && !defect('D1')) return undefined;
       inFlight.current = true;
+      if (defect('D1')) opId.current = newOpId();
       opId.current ??= newOpId();
       setState({ pending: true, error: null, retryable: false });
       try {

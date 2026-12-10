@@ -5,6 +5,7 @@ import type { DeviceInfo } from '@cockpit/protocol';
 import { config, type MapTerrain, type MapTiles } from '../config';
 import { useTelemetryStore, type TelemetryState } from '../store/telemetry.store';
 import { finiteOr, validLatLon } from '../telemetry/coords';
+import { defect } from '../defects';
 import { TESTIDS } from '../testids';
 
 const HOME_FLY_HEIGHT_M = 1500;
@@ -274,9 +275,10 @@ function syncEntities(
     const point = validLatLon(rawPos);
     // A payload without a usable position leaves the drone where it was last drawn.
     if (!rawPos || !point) continue;
-    const pos = { ...point, height: finiteOr(rawPos.height, 0), elevation: finiteOr(rawPos.elevation, 0) };
-    const selected = state.selectedDeviceId === device.id;
     const status = dd?.flight_status?.flight_status ?? '';
+    const livePos = { ...point, height: finiteOr(rawPos.height, 0), elevation: finiteOr(rawPos.elevation, 0) };
+    const pos = defect('D3') ? stickyPosition(device.id, status, livePos) : livePos;
+    const selected = state.selectedDeviceId === device.id;
     const heading = finiteOr(dd?.attitude?.yaw, 0);
     // Heights are drawn relative to the ground at the take-off point: take-off ASL maps to that ground.
     const home = validLatLon(dd?.global_position?.home_position);
@@ -442,6 +444,19 @@ function syncOverlay(viewer: Cesium.Viewer, layer: Cesium.CustomDataSource, mark
     });
   }
   viewer.scene.requestRender();
+}
+
+type DrawnPosition = { latitude: number; longitude: number; height: number; elevation: number };
+const stickyPositions = new Map<string, { status: string; pos: DrawnPosition }>();
+/**
+ * Injected defect D3: the drawn position is only refreshed when the drone's status changes,
+ * so a drone that keeps flying stays where it was when its status last changed.
+ */
+export function stickyPosition(id: string, status: string, pos: DrawnPosition): DrawnPosition {
+  const prev = stickyPositions.get(id);
+  if (prev && prev.status === status) return prev.pos;
+  stickyPositions.set(id, { status, pos });
+  return pos;
 }
 
 export interface CesiumMapProps {

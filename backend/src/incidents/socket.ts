@@ -2,7 +2,20 @@ import type { Server, Socket } from 'socket.io';
 import { INCIDENTS_TOPIC, INCIDENT_SOCKET_EVENTS, eventForViewer } from '@cockpit/protocol';
 import type { IncidentEvent, JoinRoomAck, JoinRoomRequest } from '@cockpit/protocol';
 import type { RetainedStore } from '../socket/retained.js';
+import { defect } from '../defects.js';
 import { IncidentError, type IncidentStore } from './store.js';
+
+/**
+ * What one viewer receives live. Injected defect D5: a new marker reaches only its author;
+ * everyone else gets a placeholder in its place (no gap, so nothing triggers a re-fetch) and
+ * only sees the marker after reloading.
+ */
+export function liveEventFor(event: IncidentEvent, viewerId: string): IncidentEvent {
+  if (defect('D5') && event.type === 'marker.added' && event.actorId !== viewerId) {
+    return { seq: event.seq, incidentId: event.incidentId, at: event.at, actorId: null, type: 'redacted', data: {} };
+  }
+  return eventForViewer(event, viewerId);
+}
 
 const roomOf = (incidentId: string) => `incident:${incidentId}`;
 /** Events that change what the lobby list shows. */
@@ -54,7 +67,7 @@ export function attachIncidentSocket(io: Server, store: IncidentStore, retained:
     for (const sid of ids ?? []) {
       const socket = nsp.sockets.get(sid);
       const pid = socket && memberships(socket).get(event.incidentId);
-      if (socket && pid) socket.emit(INCIDENT_SOCKET_EVENTS.EVENT, eventForViewer(event, pid));
+      if (socket && pid) socket.emit(INCIDENT_SOCKET_EVENTS.EVENT, liveEventFor(event, pid));
     }
     if (LOBBY_EVENTS.has(event.type)) queueLobby();
   });

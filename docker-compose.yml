@@ -30,6 +30,8 @@ services:
       VIDEO_SAMPLE_FILES: ${VIDEO_SAMPLE_FILES:-/samples/sample-1.mp4,/samples/sample-2.mp4,/samples/sample-3.mp4,/samples/sample-4.mp4}
       # Incident history survives backend restarts. `docker compose down -v` deletes it.
       INCIDENT_LOG_PATH: /data/incidents.jsonl
+      # Deliberate product defects for testing the test system; empty = healthy. docs/bug-injection.md
+      PRODUCT_DEFECTS: ${PRODUCT_DEFECTS:-}
     volumes:
       - incident-data:/data
     healthcheck:
@@ -86,6 +88,8 @@ services:
       MAP_TILES: ${MAP_TILES:-google}
       MAP_TERRAIN: ${MAP_TERRAIN:-world}
       CESIUM_ION_TOKEN: ${CESIUM_ION_TOKEN:-}
+      # Read by the Vite dev server (docker-compose.override.yml); empty = healthy. docs/bug-injection.md
+      PRODUCT_DEFECTS: ${PRODUCT_DEFECTS:-}
     restart: unless-stopped
 
 volumes:

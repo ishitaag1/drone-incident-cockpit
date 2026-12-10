@@ -41,10 +41,9 @@ export class IncidentPage {
     this.actor.log(`joins as ${name}${clicks > 1 ? ` (${clicks} rapid clicks)` : ''}`);
     await this.page.getByTestId('join-name').fill(name);
     const button = this.page.getByTestId('join-submit');
-    await button.click();
-    // Extra clicks may land while the request is in flight (button disabled) or after it
-    // finished (button gone); either way the product must not add the person twice.
-    for (let i = 1; i < clicks; i++) await button.click({ force: true, timeout: 1_000 }).catch(() => undefined);
+    // Several clicks in one quick burst, as an impatient person does (a few ms apart, so they
+    // land while the first request is still in flight). The product must add the person once.
+    await button.click({ clickCount: clicks, delay: 0 });
     await this.expectInWorkspace();
   }
 

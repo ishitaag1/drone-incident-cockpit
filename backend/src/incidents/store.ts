@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { defect } from '../defects.js';
 import { applyIncidentEvent, emptyIncidentState, eventForViewer, messageVisibleTo } from '@cockpit/protocol';
 import type {
   ChatMessage,
@@ -327,7 +328,9 @@ export class IncidentStore {
       createdAt: at,
       removedAt: null,
     };
-    this.append(room, incidentId, at, { type: 'marker.added', actorId: participantId, data: { marker } });
+    // Injected defect D7: the history entry is credited to the incident's lead, not the author.
+    const actorId = defect('D7') ? (room.state.incident?.createdBy ?? participantId) : participantId;
+    this.append(room, incidentId, at, { type: 'marker.added', actorId, data: { marker } });
     if (key) this.saveOp(room, incidentId, key, 'marker', marker);
     return marker;
   }

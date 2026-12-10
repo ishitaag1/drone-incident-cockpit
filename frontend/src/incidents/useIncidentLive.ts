@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defect } from '../defects';
 import { INCIDENT_SOCKET_EVENTS } from '@cockpit/protocol';
 import type { IncidentEvent, JoinRoomAck } from '@cockpit/protocol';
 import { config } from '../config';
@@ -50,7 +51,8 @@ export function useIncidentLive(incidentId: string, session: IncidentSession | n
         const ack = await socketClient.request<JoinRoomAck>(INCIDENT_SOCKET_EVENTS.JOIN_ROOM, {
           incidentId,
           token: session.token,
-          afterSeq: store().state.lastSeq,
+          // Injected defect D6: off-by-one, asks for events after the next one it expects.
+          afterSeq: store().state.lastSeq + (defect('D6') ? 1 : 0),
         });
         if (cancelled) return;
         if (!ack.ok) {
@@ -61,7 +63,7 @@ export function useIncidentLive(incidentId: string, session: IncidentSession | n
           }
           return;
         }
-        if (store().receive(ack.events) === 'gap') await fillGap();
+        if (store().receive(ack.events, { catchUp: true }) === 'gap') await fillGap();
         else setStatus('live');
       } catch {
         if (!cancelled) setStatus('offline');

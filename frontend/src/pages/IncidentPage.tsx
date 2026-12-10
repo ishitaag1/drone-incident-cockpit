@@ -16,6 +16,7 @@ import { MarkerPanel } from '../components/incident/MarkerPanel';
 import { useCollaboration } from '../incidents/useCollaboration';
 import { TimelinePanel } from '../components/incident/TimelinePanel';
 import { TIMELINE_TESTIDS } from '../testids';
+import { defect } from '../defects';
 
 const NAME_MAX = 60;
 
@@ -125,7 +126,10 @@ export function IncidentPage() {
 
   const onJoin = (e: FormEvent) => {
     e.preventDefault();
-    if (nameError || join.pending || phase.kind !== 'join') return;
+    // Injected defect D1: no double-submit protection; a second click while joining sends again.
+    const repeatGuard = !defect('D1');
+    if (nameError || (repeatGuard && (join.pending || phase.kind !== 'join'))) return;
+    if (!repeatGuard && phase.kind !== 'join' && phase.kind !== 'joining') return;
     dispatch({ type: 'JOIN_START' });
     join
       .run()
@@ -287,7 +291,7 @@ export function IncidentPage() {
                   {name.length > 0 && nameError && <span className="field-error">{nameError}</span>}
                 </label>
                 <div className="form-actions">
-                  <button className="btn btn-primary" type="submit" data-testid={T.joinSubmit} disabled={phase.kind === 'joining' || !!nameError}>
+                  <button className="btn btn-primary" type="submit" data-testid={T.joinSubmit} disabled={(phase.kind === 'joining' && !defect('D1')) || !!nameError}>
                     {phase.kind === 'joining' ? 'Joining…' : 'Join incident'}
                   </button>
                   {join.error && (

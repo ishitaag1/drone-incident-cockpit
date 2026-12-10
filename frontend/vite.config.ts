@@ -13,6 +13,8 @@ const cesiumBuildRootPath = path.join(cesiumRoot, 'Build');
 const cesiumBuildPath = path.join(cesiumBuildRootPath, 'Cesium/');
 
 export default defineConfig({
+  // Injectable defects for testing the test system (see src/defects.ts, docs/bug-injection.md).
+  define: { __PRODUCT_DEFECTS__: JSON.stringify(process.env.PRODUCT_DEFECTS ?? '') },
   plugins: [react(), cesium({ cesiumBuildRootPath, cesiumBuildPath })],
   server: { port: 5173 },
   test: {

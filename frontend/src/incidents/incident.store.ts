@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { defect } from '../defects';
 import { applyIncidentEvent, emptyIncidentState, seqStatus } from '@cockpit/protocol';
 import type { IncidentEvent, IncidentSnapshot, IncidentState } from '@cockpit/protocol';
 
@@ -24,7 +25,7 @@ export interface IncidentStoreState {
    * Apply events in seq order. Stops at the first gap and reports it, so the caller can
    * fetch the missing events; duplicates (already applied) are skipped.
    */
-  receive: (events: IncidentEvent[]) => ReceiveResult;
+  receive: (events: IncidentEvent[], opts?: { catchUp?: boolean }) => ReceiveResult;
   clear: () => void;
 }
 
@@ -53,13 +54,19 @@ export const useIncidentStore = create<IncidentStoreState>((set, get) => ({
     if (complete && !get().historyLoaded) set({ historyLoaded: true });
   },
 
-  receive(events) {
+  receive(events, opts) {
     const { incidentId } = get();
     let state = get().state;
     let result: ReceiveResult = 'duplicate';
     for (const ev of [...events].sort((a, b) => a.seq - b.seq)) {
       if (ev.incidentId !== incidentId) continue;
-      const status = seqStatus(state, ev);
+      let status = seqStatus(state, ev);
+      // Injected defect D6: a catch-up batch is trusted to be contiguous, so a hole at its
+      // start is skipped over instead of being fetched.
+      if (status === 'gap' && opts?.catchUp && defect('D6')) {
+        state = { ...state, lastSeq: ev.seq - 1 };
+        status = 'next';
+      }
       if (status === 'gap') {
         result = 'gap';
         break;

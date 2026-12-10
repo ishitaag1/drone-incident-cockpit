@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { defect } from '../defects';
 import type { DeviceMeta } from '../store/telemetry.store';
 import { ageOf, deviceSample, freshnessOf, type Freshness, type LinkState, type Sample } from './freshness';
 
@@ -32,7 +33,10 @@ export function droneFreshness(meta: DeviceMeta | undefined, now: number, link: 
   const samples = Object.entries(meta ?? {})
     .filter(([attr]) => !EVENT_ATTRIBUTES.has(attr))
     .map(([, s]) => s);
-  const sample = deviceSample(samples);
+  const found = deviceSample(samples);
+  // Injected defect D2: age is measured from "now" (the redraw) instead of from the data,
+  // so data that stopped arriving still looks current.
+  const sample = found && defect('D2') ? { receivedAt: now, sourceAt: null } : found;
   const state = freshnessOf(sample, now, cfg, link);
   return {
     state,
@@ -40,7 +44,8 @@ export function droneFreshness(meta: DeviceMeta | undefined, now: number, link: 
     age: sample ? ageOf(sample, now) : null,
     attr(attribute) {
       if (EVENT_ATTRIBUTES.has(attribute)) return meta?.[attribute] ? state : worst(state, 'loading');
-      return worst(state, freshnessOf(meta?.[attribute], now, cfg, link));
+      const own = meta?.[attribute];
+      return worst(state, freshnessOf(own && defect('D2') ? { receivedAt: now, sourceAt: null } : own, now, cfg, link));
     },
   };
 }

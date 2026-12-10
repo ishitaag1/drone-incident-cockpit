@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defect } from '../defects';
 import { config } from '../config';
 import { useTelemetryStore } from '../store/telemetry.store';
 import { TESTIDS } from '../testids';
@@ -78,10 +79,20 @@ export function VideoTile({ detectFrozen = false }: VideoTileProps = {}) {
     const stopWatch = watchFrames(el, () => {
       lastFrameAt = Date.now();
     });
+    // Injected defect D4: progress judged from the player's clock, which keeps running while
+    // a WebRTC stream is frozen, so a frozen picture still reads "live".
+    let lastClock = el.currentTime;
+    const clockWatch = defect('D4')
+      ? setInterval(() => {
+          if (el.currentTime !== lastClock) lastFrameAt = Date.now();
+          lastClock = el.currentTime;
+        }, 250)
+      : undefined;
     const check = setInterval(() => setFrozen(Date.now() - lastFrameAt > config.freshness.videoStaleMs), 500);
     return () => {
       stopWatch();
       clearInterval(check);
+      if (clockWatch) clearInterval(clockWatch);
     };
   }, [detectFrozen, enabled, state, droneId]);
 
