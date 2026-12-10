@@ -8,6 +8,8 @@ import { controlRouter } from './control/router.js';
 import { FaultController } from './control/faults.js';
 import { SimClient } from './control/sim-client.js';
 import { VideoController } from './control/video.js';
+import { incidentRouter } from './incidents/router.js';
+import { IncidentStore } from './incidents/store.js';
 import { RetainedStore } from './socket/retained.js';
 import { attachSocket } from './socket/server.js';
 
@@ -93,9 +95,12 @@ export function createApp(opts: AppOptions) {
 
   app.use('/api/control', controlRouter(sim, video, faults));
 
+  const incidents = new IncidentStore();
+  app.use('/api/incidents', incidentRouter(incidents));
+
   app.get('/dashboard', (_req, res) => res.sendFile(join(publicDir, 'dashboard.html')));
   app.use('/dashboard', express.static(publicDir));
   app.get('/', (_req, res) => res.redirect('/dashboard'));
 
-  return { app, httpServer, io: hub.io, publish: hub.publish, sim, video, retained, faults };
+  return { app, httpServer, io: hub.io, publish: hub.publish, sim, video, retained, faults, incidents };
 }
