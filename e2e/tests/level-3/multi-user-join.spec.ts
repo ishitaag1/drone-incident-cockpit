@@ -2,6 +2,7 @@ import { test, expect, expectNoUnexpectedProblems } from '../../src/support/fixt
 import { api } from '../../src/support/api.js';
 import { LobbyPage } from '../../src/pages/lobby.js';
 import { IncidentPage, type VisibleParticipant } from '../../src/pages/incident.js';
+import { thresholds } from '../../src/support/thresholds.js';
 
 /**
  * Level 3 · Real-time and multi-user, State and persistence.
@@ -9,8 +10,8 @@ import { IncidentPage, type VisibleParticipant } from '../../src/pages/incident.
  * in the shared picture: list part only) and B-07.
  */
 
-/** How long a change may take to reach the other person (assumption: 5 s; spec value unknown). */
-const PROPAGATION_MS = 5_000;
+/** How long a change may take to reach the other person (B-02 assumption, see thresholds.ts). */
+const PROPAGATION_MS = thresholds.propagationMs;
 
 const sortByName = (ps: VisibleParticipant[]) => [...ps].sort((a, b) => a.name.localeCompare(b.name));
 

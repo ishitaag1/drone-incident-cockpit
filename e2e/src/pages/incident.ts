@@ -1,5 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 import type { Actor } from '../support/actors.js';
+import { ChatPanel, DronePanel, HistoryPanel, MapView, MarkerPanel } from './workspace.js';
 
 export interface VisibleParticipant {
   /** Name as displayed, without the "(you)" marker. */
@@ -67,6 +68,39 @@ export class IncidentPage {
   }
   get updates(): Locator {
     return this.page.getByTestId('incident-sync-status');
+  }
+
+  get drones(): DronePanel {
+    return new DronePanel(this.actor);
+  }
+  get map(): MapView {
+    return new MapView(this.actor);
+  }
+  get chat(): ChatPanel {
+    return new ChatPanel(this.actor);
+  }
+  get markers(): MarkerPanel {
+    return new MarkerPanel(this.actor);
+  }
+  get history(): HistoryPanel {
+    return new HistoryPanel(this.actor);
+  }
+  get videoState(): Locator {
+    return this.page.getByTestId('video-state');
+  }
+
+  async leave(): Promise<void> {
+    this.actor.log('leaves the incident');
+    await this.page.getByTestId('incident-leave').click();
+    await expect(this.page.getByTestId('incident-left')).toBeVisible();
+  }
+
+  /** End for everyone: press End, then confirm. */
+  async end(): Promise<void> {
+    this.actor.log('ends the incident (and confirms)');
+    await this.page.getByTestId('incident-end').click();
+    await this.page.getByTestId('incident-end-confirm').click();
+    await expect(this.status).toHaveText('ended');
   }
 
   /** Participants exactly as the user sees them in the list(s), in display order. */

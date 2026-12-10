@@ -21,7 +21,61 @@ export interface ParticipantView {
 export interface IncidentSnapshotView {
   incident: { id: string; title: string; status: 'active' | 'ended'; createdBy: string };
   participants: ParticipantView[];
+  markers: MarkerView[];
+  messages: MessageView[];
   lastSeq: number;
+}
+
+/** A drone as the simulator itself holds it (`GET /api/control/state`): the ground truth. */
+export interface SimDrone {
+  id: string;
+  status: string;
+  latitude: number;
+  longitude: number;
+  height: number;
+  heading: number;
+  battery: number;
+}
+
+export interface SimState {
+  running: boolean;
+  tick: number;
+  drones: Record<string, SimDrone>;
+}
+
+export interface FaultRequest {
+  kind: string;
+  deviceId?: string;
+  seconds?: number;
+  value?: number;
+}
+
+/** An incident event as a given viewer may see it (`GET /api/incidents/:id/events`). */
+export interface EventView {
+  seq: number;
+  id?: string;
+  incidentId: string;
+  at: number;
+  actorId: string | null;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface MarkerView {
+  id: string;
+  authorId: string;
+  label?: string;
+  location: { latitude: number; longitude: number };
+  createdAt: number;
+  removedAt: number | null;
+}
+
+export interface MessageView {
+  id: string;
+  authorId: string;
+  text: string;
+  to: 'all' | string[];
+  createdAt: number;
 }
 
 export interface IncidentSummaryView {
@@ -65,7 +119,32 @@ export const api = {
   incidents: () => call<{ incidents: IncidentSummaryView[] }>('GET', '/api/incidents').then((r) => r.incidents),
   snapshot: (incidentId: string, token: string) => call<IncidentSnapshotView>('GET', `/api/incidents/${encodeURIComponent(incidentId)}`, { token }),
   end: (incidentId: string, token: string) => call<unknown>('POST', `/api/incidents/${encodeURIComponent(incidentId)}/end`, { token }),
+  events: (incidentId: string, token: string, after = 0) =>
+    call<{ events: EventView[] }>('GET', `/api/incidents/${encodeURIComponent(incidentId)}/events?after=${after}`, { token }).then((r) => r.events),
+  /** Writes used only to probe permissions (what the server refuses); normal actions go through the UI. */
+  postMessage: (incidentId: string, token: string | undefined, text: string) =>
+    call<unknown>('POST', `/api/incidents/${encodeURIComponent(incidentId)}/messages`, { token, body: { text, to: 'all' } }),
+  addMarker: (incidentId: string, token: string | undefined, latitude: number, longitude: number) =>
+    call<unknown>('POST', `/api/incidents/${encodeURIComponent(incidentId)}/markers`, { token, body: { location: { latitude, longitude } } }),
+
+  // ---- simulator and environment (the starter kit's control API) ----
+  simState: () => call<SimState>('GET', '/api/control/state'),
+  command: (deviceId: string, type: 'takeoff' | 'land') => call<unknown>('POST', '/api/control/command', { body: { deviceId, type } }),
+  sim: (action: 'reset' | 'start' | 'stop') => call<unknown>('POST', '/api/control/sim', { body: { action } }),
+  fault: (req: FaultRequest) => call<unknown>('POST', '/api/control/fault', { body: req }),
+  clearFault: (kind: string) => call<unknown>('DELETE', `/api/control/fault/${encodeURIComponent(kind)}`),
 };
+
+/** Status code of a refused call, or 0 when it succeeded. For permission checks. */
+export async function refusal(p: Promise<unknown>): Promise<number> {
+  try {
+    await p;
+    return 0;
+  } catch (e) {
+    if (e instanceof ApiError) return e.status;
+    throw e;
+  }
+}
 
 /** Clear every active environment fault. Used by setup/teardown so tests start from a known state. */
 export async function clearAllFaults(): Promise<string[]> {

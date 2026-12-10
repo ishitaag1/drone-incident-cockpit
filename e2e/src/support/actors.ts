@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
 import { env } from './env.js';
+import { TelemetryTap } from './telemetry-tap.js';
 
 /**
  * One simulated person: an isolated browser context (own cookies and sessionStorage, so the
@@ -46,6 +47,8 @@ const now = () => new Date().toISOString();
 
 export class Actor {
   readonly evidence: Evidence = { console: [], pageErrors: [], failedRequests: [], log: [] };
+  /** Set when the person was opened with `tap: true`. */
+  tap: TelemetryTap | null = null;
   /** Requests a test expects to fail (e.g. a refused write); they are not reported as unexpected. */
   private expectedFailures: RegExp[] = [];
 
@@ -105,6 +108,10 @@ export class Actor {
 export interface ActorOptions {
   /** Mocked location for this person (assumption A4: passed as `?lat=&lon=`). */
   location?: { latitude: number; longitude: number };
+  /** Browser window size. Default 1440×900 (desktop). */
+  viewport?: { width: number; height: number };
+  /** Put a TelemetryTap on this person's live connection (see telemetry-tap.ts). */
+  tap?: boolean;
 }
 
 /** Creates actors for one test and cleans them up afterwards. Teardown only: no assertions here. */
@@ -116,13 +123,14 @@ export class Cast {
   async open(name: string, opts: ActorOptions = {}): Promise<Actor> {
     const context = await this.browser.newContext({
       baseURL: env.appUrl,
-      viewport: { width: 1440, height: 900 },
+      viewport: opts.viewport ?? { width: 1440, height: 900 },
     });
     context.setDefaultTimeout(env.timeouts.action);
     context.setDefaultNavigationTimeout(env.timeouts.navigation);
     const page = await context.newPage();
     const query = opts.location ? `?lat=${opts.location.latitude}&lon=${opts.location.longitude}` : '';
     const actor = new Actor(name, context, page, query);
+    if (opts.tap) actor.tap = await TelemetryTap.attach(context);
     this.actors.push(actor);
     actor.log(`opened browser context${opts.location ? ` at ${opts.location.latitude}, ${opts.location.longitude}` : ''}`);
     return actor;
@@ -132,8 +140,9 @@ export class Cast {
   async attachEvidence(testInfo: TestInfo): Promise<void> {
     const failed = testInfo.status !== testInfo.expectedStatus;
     for (const a of this.actors) {
+      const tap = a.tap ? { framesSeen: a.tap.frames.length, framesInjected: a.tap.injected, framesHeldBack: a.tap.dropped } : undefined;
       await testInfo.attach(`${a.name}-evidence.json`, {
-        body: JSON.stringify({ ...a.evidence, unexpected: a.unexpectedProblems() }, null, 2),
+        body: JSON.stringify({ ...a.evidence, tap, unexpected: a.unexpectedProblems() }, null, 2),
         contentType: 'application/json',
       });
       if (failed && !a.page.isClosed()) {
