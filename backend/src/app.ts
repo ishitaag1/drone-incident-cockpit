@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
-import type { Command, CommandAck } from '@cockpit/protocol';
+import { SYSTEM_TOPIC } from '@cockpit/protocol';
+import type { Command, CommandAck, SystemStatusPayload } from '@cockpit/protocol';
 import { controlRouter } from './control/router.js';
 import { FaultController } from './control/faults.js';
 import { SimClient } from './control/sim-client.js';
@@ -36,6 +37,16 @@ export function createApp(opts: AppOptions) {
   let simConnected = false;
   let faults: FaultController | undefined;
 
+  // Retained `system` topic. Emitted directly (not through publish()) so the telemetry
+  // drop/delay faults cannot hide the simulator's own connection state.
+  let io: import('socket.io').Server | undefined;
+  const publishSystem = (connected: boolean) => {
+    const payload: SystemStatusPayload = { simulator: connected ? 'connected' : 'disconnected', since: Date.now() };
+    retained.set(SYSTEM_TOPIC, payload);
+    io?.of('/').to(SYSTEM_TOPIC).emit(SYSTEM_TOPIC, payload);
+  };
+  publishSystem(false);
+
   const hub = attachSocket(httpServer, {
     simSharedSecret: opts.simSharedSecret,
     corsOrigin: opts.corsOrigin,
@@ -48,10 +59,12 @@ export function createApp(opts: AppOptions) {
       }
     },
     onSimStatus: (connected) => {
+      if (connected !== simConnected) publishSystem(connected);
       simConnected = connected;
     },
     faults: () => faults,
   });
+  io = hub.io;
 
   const video = new VideoController({
     apiUrl: opts.videoApiUrl,

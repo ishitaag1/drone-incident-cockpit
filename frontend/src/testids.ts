@@ -61,5 +61,22 @@ export const INCIDENT_TESTIDS = {
   rejoin: 'incident-rejoin',
 } as const;
 
+/** Shared incident workspace: drones, freshness, map and video. */
+export const WORKSPACE_TESTIDS = {
+  workspace: 'incident-workspace',
+  droneList: 'incident-drone-list',
+  droneDetail: 'drone-detail',
+  droneDetailName: 'drone-detail-name',
+  droneDetailFreshness: 'drone-detail-freshness',
+  droneDetailUpdated: 'drone-detail-updated',
+  droneDetailEmpty: 'drone-detail-empty',
+  droneAllFields: 'drone-all-fields',
+  linkWarning: 'telemetry-link-warning',
+  map: 'incident-map',
+} as const;
+
+export const incidentDroneRowTestId = (id: string) => `incident-drone-row-${id}`;
+export const droneFieldTestId = (key: string) => `drone-field-${key}`;
+
 export const incidentRowTestId = (id: string) => `incident-row-${id}`;
 export const participantRowTestId = (id: string) => `participant-row-${id}`;

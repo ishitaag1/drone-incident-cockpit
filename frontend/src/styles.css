@@ -190,3 +190,30 @@ h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .badge-sync-live { background: var(--success-container); color: var(--success-50); }
 .badge-sync-connecting, .badge-sync-resyncing { background: var(--caution-container); color: var(--caution-30); }
 .badge-sync-offline { background: var(--error-container); color: var(--error-50); }
+
+/* Shared incident workspace (Prompt 6): people | map + video | drones */
+.incident-main-ws { padding: 0; overflow: hidden; }
+.incident-workspace { height: 100%; display: grid; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 360px); }
+.ws-left, .ws-right { display: flex; flex-direction: column; gap: 10px; padding: 10px; overflow: auto; min-height: 0; }
+.ws-left { border-right: 1px solid var(--outline-primary); }
+.ws-right { border-left: 1px solid var(--outline-primary); }
+.ws-centre { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; }
+.ws-map { position: relative; flex: 1; min-height: 0; }
+.link-warning { padding: 8px 12px; font-size: 12px; background: var(--error-container); color: var(--error-50); border-bottom: 1px solid var(--outline-primary); }
+.freshness-live { background: var(--success-container); color: var(--success-50); }
+.freshness-delayed { background: var(--caution-container); color: var(--caution-30); }
+.freshness-stale { background: var(--warning-container); color: var(--warning-30); }
+.freshness-offline { background: var(--error-container); color: var(--error-50); }
+.freshness-loading { background: var(--surface-default); color: var(--text-2); }
+.value-old { color: var(--text-3); }
+.value-note { font-size: 11px; color: var(--caution-30); }
+.all-fields summary { cursor: pointer; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.field-group { margin-top: 8px; }
+.field-group-head { display: flex; justify-content: space-between; align-items: center; }
+.video-state-frozen { color: var(--warning-30); }
+@media (max-width: 1100px) {
+  .incident-main-ws { overflow: auto; }
+  .incident-workspace { height: auto; grid-template-columns: 1fr; }
+  .ws-centre { height: 60vh; }
+  .ws-left, .ws-right { border: none; }
+}

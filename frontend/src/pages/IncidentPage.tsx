@@ -9,7 +9,8 @@ import { nextPhase, type Phase, type PhaseAction } from '../incidents/phase';
 import { clearSession, loadSession, mockedLocation, saveSession, type IncidentSession } from '../incidents/session';
 import { useIncidentLive } from '../incidents/useIncidentLive';
 import { useSubmit } from '../incidents/useSubmit';
-import { INCIDENT_TESTIDS as T, participantRowTestId } from '../testids';
+import { INCIDENT_TESTIDS as T, WORKSPACE_TESTIDS as W, participantRowTestId } from '../testids';
+import { DroneWorkspace } from '../components/incident/DroneWorkspace';
 
 const NAME_MAX = 60;
 
@@ -208,7 +209,7 @@ export function IncidentPage() {
         </div>
       </header>
 
-      <main className="incident-main">
+      <main className={`incident-main ${(phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending') && incident ? 'incident-main-ws' : ''}`}>
         {phase.kind === 'loading' && (
           <p className="muted" data-testid={T.pageLoading}>
             Loading incident…
@@ -304,7 +305,8 @@ export function IncidentPage() {
         )}
 
         {(phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending') && incident && (
-          <div className="incident-grid">
+          <div className="incident-workspace" data-testid={W.workspace}>
+            <div className="ws-left">
             <section className="panel">
               <h2>Incident</h2>
               {ended && (
@@ -368,6 +370,8 @@ export function IncidentPage() {
                 </>
               )}
             </section>
+            </div>
+            <DroneWorkspace />
           </div>
         )}
       </main>

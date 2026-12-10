@@ -206,11 +206,17 @@ function panToDevice(viewer: Cesium.Viewer, state: TelemetryState, lastSeq: { cu
   });
 }
 
+/** Optional per-drone label decoration (incident workspace only; the cockpit passes nothing). */
+export type DroneLabelState = (droneId: string) => { suffix: string; dim: boolean } | null;
+
+const LABEL_DIM = Cesium.Color.fromCssColorString('#fdb022');
+
 function syncEntities(
   viewer: Cesium.Viewer,
   state: TelemetryState,
   flownHome: { current: boolean },
   ground: Map<string, number>,
+  labelState?: DroneLabelState,
 ): void {
   const byId = new Map<string, DeviceInfo>(state.devices.map((d) => [d.id, d]));
 
@@ -294,7 +300,9 @@ function syncEntities(
       });
     }
     entity.model!.uri = new Cesium.ConstantProperty(selected ? DRONE_MODEL.selected : DRONE_MODEL.unselected);
-    entity.label!.text = new Cesium.ConstantProperty(`${device.name} ${status}`.trim());
+    const extra = labelState?.(device.id);
+    entity.label!.text = new Cesium.ConstantProperty(`${device.name} ${status}${extra?.suffix ?? ''}`.trim());
+    if (labelState) entity.label!.fillColor = new Cesium.ConstantProperty(extra?.dim ? LABEL_DIM : Cesium.Color.WHITE);
 
     const track = state.track[device.id];
     if (track && track.length >= 2) {
@@ -330,10 +338,56 @@ function setView(viewer: Cesium.Viewer, view: MapView): void {
   });
 }
 
-export function CesiumMap() {
+export interface MapDebugDrone {
+  id: string;
+  longitude: number;
+  latitude: number;
+  label: string;
+}
+
+declare global {
+  interface Window {
+    /** Read-only view of what the incident map has drawn, for user-level tests. */
+    __incidentMap?: { drones(): MapDebugDrone[] };
+  }
+}
+
+/** Reads drone positions back from the drawn entities (not from the store), so a test sees what the user sees. */
+function drawnDrones(viewer: Cesium.Viewer): MapDebugDrone[] {
+  const { devices } = useTelemetryStore.getState();
+  const out: MapDebugDrone[] = [];
+  const time = Cesium.JulianDate.now();
+  for (const d of devices) {
+    if (d.type !== 'drone') continue;
+    const e = viewer.entities.getById(d.id);
+    const p = e?.position?.getValue(time);
+    if (!p) continue;
+    const c = Cesium.Cartographic.fromCartesian(p);
+    out.push({
+      id: d.id,
+      longitude: Cesium.Math.toDegrees(c.longitude),
+      latitude: Cesium.Math.toDegrees(c.latitude),
+      label: String(e?.label?.text?.getValue(time) ?? ''),
+    });
+  }
+  return out;
+}
+
+interface CesiumMapProps {
+  /** Decorates drone labels (e.g. with freshness) and re-syncs every second so labels age without new data. */
+  droneLabelState?: DroneLabelState;
+  /** Exposes `window.__incidentMap` (read-only). */
+  exposeDebug?: boolean;
+  testId?: string;
+}
+
+export function CesiumMap({ droneLabelState, exposeDebug = false, testId }: CesiumMapProps = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Cesium.Viewer | null>(null);
   const [view, setViewState] = useState<MapView>('3d');
+  const labelRef = useRef(droneLabelState);
+  labelRef.current = droneLabelState;
+  const decorate = !!droneLabelState;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -358,19 +412,24 @@ export function CesiumMap() {
       if (devices.some((d) => d.id === deviceId && d.type === 'drone')) select(deviceId);
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
-    syncEntities(viewer, useTelemetryStore.getState(), flownHome, ground);
+    const labels: DroneLabelState | undefined = decorate ? (id) => labelRef.current?.(id) ?? null : undefined;
+    syncEntities(viewer, useTelemetryStore.getState(), flownHome, ground, labels);
     const unsubscribe = useTelemetryStore.subscribe((state) => {
-      syncEntities(viewer, state, flownHome, ground);
+      syncEntities(viewer, state, flownHome, ground, labels);
       panToDevice(viewer, state, lastPanSeq, ground);
     });
+    const ageTimer = decorate ? setInterval(() => syncEntities(viewer, useTelemetryStore.getState(), flownHome, ground, labels), 1000) : null;
+    if (exposeDebug) window.__incidentMap = { drones: () => (viewer.isDestroyed() ? [] : drawnDrones(viewer)) };
 
     return () => {
       unsubscribe();
+      if (ageTimer) clearInterval(ageTimer);
+      if (exposeDebug) delete window.__incidentMap;
       handler.destroy();
       viewerRef.current = null;
       viewer.destroy();
     };
-  }, []);
+  }, [decorate, exposeDebug]);
 
   const choose = (next: MapView) => {
     const viewer = viewerRef.current;
@@ -381,7 +440,7 @@ export function CesiumMap() {
 
   return (
     <>
-      <div ref={containerRef} className="map-container" data-testid={TESTIDS.mapCanvas} />
+      <div ref={containerRef} className="map-container" data-testid={testId ?? TESTIDS.mapCanvas} />
       <div className="map-view-toggle" role="group" aria-label="Map view" data-testid={TESTIDS.mapViewToggle}>
         {(['2d', '3d'] as const).map((v) => (
           <button

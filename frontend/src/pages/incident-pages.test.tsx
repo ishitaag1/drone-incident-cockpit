@@ -18,6 +18,9 @@ vi.mock('../socket/socket-client', () => ({
   },
 }));
 
+// Cesium needs WebGL, which jsdom does not have. The map has its own browser-level checks.
+vi.mock('../components/CesiumMap', () => ({ CesiumMap: () => <div data-testid="incident-map" /> }));
+
 import { IncidentLobbyPage } from './IncidentLobbyPage';
 import { IncidentPage } from './IncidentPage';
 import { INCIDENT_TESTIDS as T } from '../testids';

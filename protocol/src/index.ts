@@ -158,6 +158,18 @@ export interface SimSnapshot {
 
 export const DEVICES_TOPIC = 'devices';
 
+/**
+ * Retained topic with the backend's view of its data sources. Lets the browser tell
+ * "the simulator is gone" (offline) apart from "data is late" (delayed/stale).
+ */
+export const SYSTEM_TOPIC = 'system';
+
+export interface SystemStatusPayload {
+  simulator: 'connected' | 'disconnected';
+  /** Backend epoch ms when this status began. */
+  since: number;
+}
+
 export interface AddDroneRequest {
   name?: string;
   latitude?: number;
