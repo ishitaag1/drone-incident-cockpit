@@ -47,8 +47,9 @@ const LOCATIONS = [
 ];
 
 export const test = base.extend<Fixtures>({
-  cast: async ({ browser }, use, testInfo) => {
-    const cast = new Cast(browser);
+  cast: async ({ browser, channel, headless, launchOptions }, use, testInfo) => {
+    // Same browser settings as the main browser, for people opened with `ownBrowser`.
+    const cast = new Cast(browser, { ...launchOptions, channel, headless });
     await use(cast);
     await cast.attachEvidence(testInfo);
     await cast.closeAll();

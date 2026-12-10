@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { useEffect } from 'react';
+import { SafeMap } from '../components/SafeMap';
 import { Link } from 'react-router-dom';
 import { INCIDENT_TESTIDS } from '../testids';
 import { DEVICES_TOPIC } from '@cockpit/protocol';
@@ -14,7 +15,6 @@ import { SocketBadge } from '../components/SocketBadge';
 import { TelemetryPanel } from '../components/TelemetryPanel';
 import { VideoTile } from '../components/VideoTile';
 
-const CesiumMap = lazy(() => import('../components/CesiumMap').then((m) => ({ default: m.CesiumMap })));
 
 export function CockpitPage() {
   const devices = useTelemetryStore((s) => s.devices);
@@ -57,9 +57,7 @@ export function CockpitPage() {
         <TelemetryPanel />
       </aside>
       <main className="cockpit-map">
-        <Suspense fallback={<div className="map-loading">Loading map…</div>}>
-          <CesiumMap />
-        </Suspense>
+        <SafeMap />
         <VideoTile />
       </main>
       <AlertToasts />

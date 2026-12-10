@@ -44,6 +44,8 @@ export default defineConfig({
     launchOptions: {
       args: [
         '--autoplay-policy=no-user-gesture-required',
+        // Lets the memory check force a garbage collection before reading the heap.
+        '--js-flags=--expose-gc',
         ...(process.env.E2E_SOFTWARE_GL === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--ignore-gpu-blocklist']),
       ],
     },

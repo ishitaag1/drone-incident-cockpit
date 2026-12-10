@@ -24,7 +24,7 @@ export class LobbyPage {
     await this.page.getByTestId('incident-start-title').fill(title);
     await this.page.getByTestId('incident-start-name').fill(name);
     await this.page.getByTestId('incident-start-submit').click();
-    await this.page.waitForURL(/\/incidents\/[^/?#]+/);
+    await this.page.waitForURL(/\/incidents\/[^/?#]+/, { waitUntil: 'commit' });
     const id = new URL(this.page.url()).pathname.split('/').pop()!;
     this.actor.log(`landed on incident ${id}`);
     return id;

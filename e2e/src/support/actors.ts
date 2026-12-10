@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
+﻿import type { Browser, BrowserContext, LaunchOptions, Page, TestInfo } from '@playwright/test';
 import { env } from './env.js';
 import { TelemetryTap } from './telemetry-tap.js';
 
@@ -86,13 +86,15 @@ export class Actor {
   unexpectedProblems(): string[] {
     const out: string[] = [];
     for (const c of this.evidence.console) {
-      if (c.type === 'error' && !isKnownNoise(`${c.text} ${c.url ?? ''}`)) out.push(`console error: ${c.text}`);
+      const where = `${c.text} ${c.url ?? ''}`;
+      // A failure the test caused on purpose is also logged by the browser console; tolerate that too.
+      if (c.type === 'error' && !isKnownNoise(where) && !this.expectedFailures.some((x) => x.test(where))) out.push(`console error: ${c.text}`);
     }
     for (const e of this.evidence.pageErrors) out.push(`page error: ${e.text}`);
     for (const r of this.evidence.failedRequests) {
       // Aborted requests are normal when a page navigates away or a video session is replaced.
       if (r.failure === 'net::ERR_ABORTED') continue;
-      if (isKnownNoise(r.url) || this.expectedFailures.some((x) => x.test(r.url))) continue;
+      if (isKnownNoise(r.url) || this.expectedFailures.some((x) => x.test(`${r.url} ${r.failure ?? ''}`))) continue;
       out.push(`request failed: ${r.method} ${r.url} → ${r.status ?? r.failure}`);
     }
     return out;
@@ -112,16 +114,31 @@ export interface ActorOptions {
   viewport?: { width: number; height: number };
   /** Put a TelemetryTap on this person's live connection (see telemetry-tap.ts). */
   tap?: boolean;
+  /**
+   * Run this person in a separate browser process, like a separate device. Contexts in one
+   * browser share its network service, so one person's network trouble (e.g. a map retrying
+   * hundreds of tile downloads while offline) can slow the others: use this for network tests.
+   */
+  ownBrowser?: boolean;
 }
 
 /** Creates actors for one test and cleans them up afterwards. Teardown only: no assertions here. */
 export class Cast {
   readonly actors: Actor[] = [];
+  private readonly extraBrowsers: Browser[] = [];
 
-  constructor(private readonly browser: Browser) {}
+  constructor(
+    private readonly browser: Browser,
+    private readonly launchOptions: LaunchOptions = {},
+  ) {}
 
   async open(name: string, opts: ActorOptions = {}): Promise<Actor> {
-    const context = await this.browser.newContext({
+    let browser = this.browser;
+    if (opts.ownBrowser) {
+      browser = await this.browser.browserType().launch(this.launchOptions);
+      this.extraBrowsers.push(browser);
+    }
+    const context = await browser.newContext({
       baseURL: env.appUrl,
       viewport: opts.viewport ?? { width: 1440, height: 900 },
     });
@@ -154,5 +171,6 @@ export class Cast {
 
   async closeAll(): Promise<void> {
     for (const a of this.actors) await a.context.close().catch(() => undefined);
+    for (const b of this.extraBrowsers) await b.close().catch(() => undefined);
   }
 }

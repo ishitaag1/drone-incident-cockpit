@@ -41,6 +41,7 @@ export class TelemetryTap {
   private upgraded = false;
   private holds: Array<(topic: string) => boolean> = [];
   private waiters: Array<() => void> = [];
+  private cutOff = false;
 
   /** Install on a context before its page opens the product. */
   static async attach(context: BrowserContext): Promise<TelemetryTap> {
@@ -50,6 +51,11 @@ export class TelemetryTap {
   }
 
   private bind(ws: WebSocketRoute): void {
+    if (this.cutOff) {
+      // Network is "down": refuse the connection outright.
+      ws.close({ code: 1006, reason: 'test: network cut' });
+      return;
+    }
     const server = ws.connectToServer();
     this.client = ws;
     this.upgraded = false;
@@ -113,6 +119,22 @@ export class TelemetryTap {
     if (!this.client || !this.upgraded) throw new Error('telemetry tap: not connected yet (await ready())');
     this.client.send(`42${JSON.stringify([topic, payload])}`);
     this.injected++;
+  }
+
+  /**
+   * Cut this person's live connection: close the open websocket and refuse new ones until
+   * `restore()`. (Browser offline emulation alone leaves an already-open websocket running.)
+   * Use together with `context.setOffline(true)` so HTTP polling fallbacks fail too.
+   */
+  cut(): void {
+    this.cutOff = true;
+    this.client?.close({ code: 1006, reason: 'test: network cut' });
+    this.client = null;
+    this.upgraded = false;
+  }
+
+  restore(): void {
+    this.cutOff = false;
   }
 
   /** Stop forwarding real frames for matching topics until the returned function is called. */

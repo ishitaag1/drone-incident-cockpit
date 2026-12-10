@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useIncidentStore } from '../../incidents/incident.store';
 import { useMapUi } from '../../incidents/mapUi';
 import { OUTBOX_LABEL, useOutbox } from '../../incidents/outbox';
@@ -9,11 +9,11 @@ import { droneFreshness } from '../../telemetry/droneFreshness';
 import { FRESHNESS_LABEL } from '../../telemetry/freshness';
 import { WORKSPACE_TESTIDS as W } from '../../testids';
 import type { DroneLabelState, OverlayMarker } from '../CesiumMap';
+import { SafeMap } from '../SafeMap';
 import { VideoTile } from '../VideoTile';
 import { DroneDetailPanel } from './DroneDetailPanel';
 import { DroneList } from './DroneList';
 
-const CesiumMap = lazy(() => import('../CesiumMap').then((m) => ({ default: m.CesiumMap })));
 
 /** Incident markers plus our own not-yet-stored ones, as map overlay points. */
 function useOverlayMarkers(incidentId: string, meId: string): OverlayMarker[] {
@@ -84,16 +84,14 @@ export function DroneWorkspace({ incidentId, meId, canMark }: { incidentId: stri
           </div>
         )}
         <div className="ws-map">
-          <Suspense fallback={<div className="map-loading">Loading map…</div>}>
-            <CesiumMap
-              droneLabelState={labelState}
-              exposeDebug
-              testId={W.map}
-              overlayMarkers={overlayMarkers}
-              onPick={placing ? pick : undefined}
-              focus={focus}
-            />
-          </Suspense>
+          <SafeMap
+            droneLabelState={labelState}
+            exposeDebug
+            testId={W.map}
+            overlayMarkers={overlayMarkers}
+            onPick={placing ? pick : undefined}
+            focus={focus}
+          />
           <VideoTile detectFrozen />
         </div>
       </div>

@@ -444,7 +444,7 @@ function syncOverlay(viewer: Cesium.Viewer, layer: Cesium.CustomDataSource, mark
   viewer.scene.requestRender();
 }
 
-interface CesiumMapProps {
+export interface CesiumMapProps {
   /** Decorates drone labels (e.g. with freshness) and re-syncs every second so labels age without new data. */
   droneLabelState?: DroneLabelState;
   /** Exposes `window.__incidentMap` (read-only). */

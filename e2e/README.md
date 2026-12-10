@@ -102,18 +102,29 @@ e2e/
   tolerated (Cesium ion 401 without a token, font/tile CDNs, headless GPU notices), each with a reason.
   Everything else in the console or network counts as an unexpected problem and fails the test.
 
-## Coverage (thin vertical slice)
+## Coverage
 
-| Level | Test | Traces to | State |
-|---|---|---|---|
-| L1 | A user starts an incident and lands in it as its only participant; the server agrees; the lobby lists it | B-01, B-07 | Implemented |
-| L1 | The start form refuses empty input and creates nothing | B-01 | Implemented |
-| L3 | A second person joins (triple click); both see the same incident and both people once each, online; the server agrees; a reload keeps the person | B-02, B-05 (list only), B-07 | Implemented |
-| L2 | Map vs telemetry, video identity, freshness under faults | B-06, B-08, B-09 | **Planned** (see `tests/level-2/README.md`) |
-| L3 | Chat, markers, direct messages, late join, history, review, leave/end, recovery after faults | B-03, B-04, B-11–B-16, B-19 | **Planned** |
-| L1 | Responsive layout, accessibility | B-18 | **Planned** |
-| — | Participants' locations on the map (B-05) | B-05 | **Blocked**: the product doesn't draw them yet (see `docs/acceptance-checklist.md`) |
-| — | §6 moments, official §7/§8 thresholds | B-24 | **Blocked**: the requirements document is missing |
+41 tests: Level 1 (14), Level 2 (10) and Level 3 (17, one of them opt-in). The full matrix, with
+status (implemented / partial / not covered / blocked), source of truth, blind spots and findings,
+is in [`docs/test-coverage-matrix.md`](../docs/test-coverage-matrix.md).
 
-Timing assumption: a change must reach another person within **5 s** (`PROPAGATION_MS`). The real
-value belongs in the requirements document.
+Every timing and distance limit is an approved assumption (the requirements document is missing).
+They live in `src/support/thresholds.ts`, each overridable from the environment:
+- a change reaches others within 3 s;
+- freshness: live ≤ 2 s, stale > 5 s; video frozen after 3 s;
+- map tolerance: 15 m for a moving drone, 0.5 m for a still one.
+
+Extra settings for some tests:
+
+| Variable | Meaning |
+|---|---|
+| `E2E_ALLOW_RESTART=1` | Run the backend-restart persistence test (restarts the backend container) |
+| `E2E_SOAK_SECONDS` | Length of the long-running session check (default 45) |
+
+Test-side tools worth knowing:
+- `src/support/telemetry-tap.ts`: sits on a person's live socket at the browser's network
+  boundary. It can inject, hold back or cut frames, for out-of-order, changed-field and
+  network-loss tests.
+- `src/support/video-probe.ts`: independent proof that video moves (frames presented and
+  pixels changing).
+- `src/support/geo.ts`: distances for map checks.
