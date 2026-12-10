@@ -4,6 +4,7 @@ import 'cesium/Build/Cesium/Widgets/widgets.css';
 import type { DeviceInfo } from '@cockpit/protocol';
 import { config, type MapTerrain, type MapTiles } from '../config';
 import { useTelemetryStore, type TelemetryState } from '../store/telemetry.store';
+import { finiteOr, validLatLon } from '../telemetry/coords';
 import { TESTIDS } from '../testids';
 
 const HOME_FLY_HEIGHT_M = 1500;
@@ -194,13 +195,9 @@ function panToDevice(viewer: Cesium.Viewer, state: TelemetryState, lastSeq: { cu
   if (!req || req.seq === lastSeq.current) return;
   lastSeq.current = req.seq;
   const dd = state.data[req.deviceId];
-  const pos = dd?.global_position?.position;
-  const dock = dd?.dock?.dock_location;
-  const target = pos
-    ? { lon: pos.longitude, lat: pos.latitude }
-    : dock
-      ? { lon: dock.longitude, lat: dock.latitude }
-      : null;
+  // Invalid coordinates (FR-3.3: fields may change) are skipped, never handed to Cesium.
+  const point = validLatLon(dd?.global_position?.position) ?? validLatLon(dd?.dock?.dock_location);
+  const target = point ? { lon: point.longitude, lat: point.latitude } : null;
   if (!target) return;
   const groundH = groundHeight(viewer, ground, `pan:${req.deviceId}`, target.lon, target.lat);
   const height = Math.max(viewer.camera.positionCartographic.height, groundH + PAN_MIN_HEIGHT_M);
@@ -229,8 +226,10 @@ function syncEntities(
     const dd = state.data[device.id];
 
     if (device.type === 'dock') {
-      const loc = dd?.dock?.dock_location;
-      if (!loc) continue;
+      const rawLoc = dd?.dock?.dock_location;
+      const point = validLatLon(rawLoc);
+      if (!rawLoc || !point) continue; // keep the last drawn position
+      const loc = { ...point, altitude: finiteOr(rawLoc.altitude, 0) };
       const entity = viewer.entities.getOrCreateEntity(device.id);
       // Docks stand on the ground; their reported altitude is shown in the height label.
       const dockGround = groundHeight(viewer, ground, device.id, loc.longitude, loc.latitude);
@@ -271,13 +270,16 @@ function syncEntities(
       continue;
     }
 
-    const pos = dd?.global_position?.position;
-    if (!pos) continue;
+    const rawPos = dd?.global_position?.position;
+    const point = validLatLon(rawPos);
+    // A payload without a usable position leaves the drone where it was last drawn.
+    if (!rawPos || !point) continue;
+    const pos = { ...point, height: finiteOr(rawPos.height, 0), elevation: finiteOr(rawPos.elevation, 0) };
     const selected = state.selectedDeviceId === device.id;
     const status = dd?.flight_status?.flight_status ?? '';
-    const heading = dd?.attitude?.yaw ?? 0;
+    const heading = finiteOr(dd?.attitude?.yaw, 0);
     // Heights are drawn relative to the ground at the take-off point: take-off ASL maps to that ground.
-    const home = dd?.global_position?.home_position;
+    const home = validLatLon(dd?.global_position?.home_position);
     const homeGround = home ? groundHeight(viewer, ground, `home:${device.id}`, home.longitude, home.latitude) : 0;
     const offset = homeGround - (pos.elevation - pos.height);
     const droneH = pos.elevation + offset;
