@@ -12,14 +12,19 @@ const PAN_MIN_HEIGHT_M = 400;
 /* Cockpit palette (libs/shared/configs/colors.ts) */
 const COLOR_TRACK = Cesium.Color.fromCssColorString('#6D8AD3');
 
-/* Cockpit map assets (apps/cockpit/public/assets), copied into public/assets. */
+/*
+ * Cockpit map assets (apps/cockpit/public/assets), copied into public/assets.
+ * Resolved from the app's base URL, not the page: on a nested route such as /incidents/inc-1
+ * a bare 'assets/...' resolves to /incidents/assets/..., which returns the HTML page instead.
+ */
+const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 const DOCK_ICON = {
-  onlineSelected: 'assets/docks/online-selected-dock.svg',
-  onlineUnselected: 'assets/docks/online-unselected-dock.svg',
-  offlineSelected: 'assets/docks/offline-selected-dock.svg',
-  offlineUnselected: 'assets/docks/offline-unselected-dock.svg',
+  onlineSelected: asset('assets/docks/online-selected-dock.svg'),
+  onlineUnselected: asset('assets/docks/online-unselected-dock.svg'),
+  offlineSelected: asset('assets/docks/offline-selected-dock.svg'),
+  offlineUnselected: asset('assets/docks/offline-unselected-dock.svg'),
 };
-const DRONE_MODEL = { selected: 'assets/models/drone-model.glb', unselected: 'assets/models/unSelected-drone.glb' };
+const DRONE_MODEL = { selected: asset('assets/models/drone-model.glb'), unselected: asset('assets/models/unSelected-drone.glb') };
 /* DEFAULT_DRONE_MODEL_STYLE in libs/shared/map devices-entities-sytles.ts */
 const DRONE_MODEL_STYLE = { minimumPixelSize: 86, maximumScale: 300, scale: 1.0 };
 const DOCK_SCALE_BY_DISTANCE = new Cesium.NearFarScalar(500, 0.9, 8000, 0.4);

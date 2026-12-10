@@ -312,7 +312,19 @@ export function IncidentPage() {
             <p className="muted">Others can still see that you took part.</p>
             <div className="form-actions">
               {!ended && (
-                <button className="btn" data-testid={T.rejoin} onClick={() => dispatch({ type: 'REJOIN' })}>
+                <button
+                  className="btn"
+                  data-testid={T.rejoin}
+                  onClick={() => {
+                    dispatch({ type: 'REJOIN' });
+                    // This page gets no live updates after leaving: re-check the status, so an
+                    // incident that ended meanwhile shows "ended" instead of a join form.
+                    incidentApi
+                      .list()
+                      .then((list) => setSummary(list.find((i) => i.id === id) ?? null))
+                      .catch(() => undefined);
+                  }}
+                >
                   Join again
                 </button>
               )}

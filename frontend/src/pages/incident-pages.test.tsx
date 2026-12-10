@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { IncidentSnapshot, IncidentSummary, JoinIncidentResponse } from '@cockpit/protocol';
 
@@ -72,6 +72,12 @@ const renderAt = (path: string) =>
     </MemoryRouter>,
   );
 
+function cleanupAndReset() {
+  cleanup();
+  sessionStorage.clear();
+  useIncidentStore.getState().clear();
+}
+
 beforeEach(() => {
   sessionStorage.clear();
   useIncidentStore.getState().clear();
@@ -142,6 +148,38 @@ describe('duplicate submissions', () => {
     fireEvent.click(screen.getByTestId(T.startSubmit));
     expect(await screen.findByText('Give the incident a title')).toBeInTheDocument();
     expect(posts).toHaveLength(0);
+  });
+
+  it('after leaving, "Join again" re-checks the status and shows an incident that ended meanwhile', async () => {
+    const asha = person('p-1', 'Asha');
+    const ben = person('p-2', 'Ben');
+    let status: 'active' | 'ended' = 'active';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (init?.method === 'POST') return json({ ok: true });
+        if (url.includes('/events')) return json({ events: [] });
+        if (url.endsWith('/api/incidents/inc-1')) return json(snapshot([asha, ben]));
+        return json({ incidents: [{ ...summary, status, endedAt: status === 'ended' ? 5 : null }] });
+      }),
+    );
+    sessionStorage.setItem('lir.session.inc-1', JSON.stringify({ participantId: 'p-2', token: 'tok-2' }));
+    renderAt('/incidents/inc-1');
+    fireEvent.click(await screen.findByTestId(T.leave));
+    fireEvent.click(await screen.findByTestId(T.rejoin));
+    expect(await screen.findByTestId(T.joinForm)).toBeInTheDocument(); // still active: may join again
+
+    // Same flow, but the incident ends while Ben is on the "you left" page (no live updates there).
+    cleanupAndReset();
+    sessionStorage.setItem('lir.session.inc-1', JSON.stringify({ participantId: 'p-2', token: 'tok-2' }));
+    renderAt('/incidents/inc-1');
+    fireEvent.click(await screen.findByTestId(T.leave));
+    const rejoin = await screen.findByTestId(T.rejoin);
+    status = 'ended';
+    fireEvent.click(rejoin);
+    expect(await screen.findByTestId(T.endedBanner)).toBeInTheDocument();
+    expect(screen.queryByTestId(T.joinForm)).toBeNull();
   });
 
   it('an unknown incident shows not-found', async () => {
