@@ -138,4 +138,50 @@ describe('SocketClient', () => {
     fake.active = true;
     vi.useRealTimers();
   });
+
+  it('on() listens to plain events without sending Subscribe', () => {
+    const client = new SocketClient();
+    client.connect('http://x', 'org');
+    fake.connected = true;
+    fake.fire('connect');
+    const handler = vi.fn();
+    const off = client.on('IncidentEvent', handler);
+    expect(fake.emit).not.toHaveBeenCalled();
+    for (const cb of fake.anyListeners) cb('IncidentEvent', { seq: 1 });
+    expect(handler).toHaveBeenCalledWith({ seq: 1 });
+    off();
+    for (const cb of fake.anyListeners) cb('IncidentEvent', { seq: 2 });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('onConnect runs after every (re)connect, after topics are re-subscribed', () => {
+    const client = new SocketClient();
+    client.connect('http://x', 'org');
+    client.subscribe('t1', () => undefined);
+    const order: string[] = [];
+    fake.emit.mockImplementation((e: string) => order.push(e));
+    client.onConnect(() => order.push('onConnect'));
+    fake.connected = true;
+    fake.fire('connect');
+    fake.fire('connect');
+    expect(order).toEqual(['Subscribe', 'onConnect', 'Subscribe', 'onConnect']);
+    fake.emit.mockReset();
+  });
+
+  it('ensureConnected does not reconnect an existing socket to the same server', () => {
+    const client = new SocketClient();
+    client.ensureConnected('http://x', 'org');
+    client.ensureConnected('http://x', 'org');
+    expect(ioMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('request() rejects when not connected and resolves with the ack', async () => {
+    const client = new SocketClient();
+    await expect(client.request('E', {})).rejects.toThrow('not connected');
+    client.connect('http://x', 'org');
+    fake.connected = true;
+    fake.emit.mockImplementation((_e: string, _p: unknown, ack?: (a: unknown) => void) => ack?.({ ok: true }));
+    await expect(client.request('E', {})).resolves.toEqual({ ok: true });
+    fake.emit.mockReset();
+  });
 });

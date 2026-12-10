@@ -20,3 +20,46 @@ export const TESTIDS = {
 } as const;
 
 export const deviceRowTestId = (id: string) => `device-row-${id}`;
+
+/** Live Incident Response pages. */
+export const INCIDENT_TESTIDS = {
+  navIncidents: 'nav-incidents',
+  // lobby
+  lobbyLoading: 'incident-lobby-loading',
+  lobbyEmpty: 'incident-lobby-empty',
+  lobbyError: 'incident-lobby-error',
+  lobbyList: 'incident-lobby-list',
+  startForm: 'incident-start-form',
+  startTitle: 'incident-start-title',
+  startName: 'incident-start-name',
+  startSubmit: 'incident-start-submit',
+  startError: 'incident-start-error',
+  startRetry: 'incident-start-retry',
+  // incident page
+  pageLoading: 'incident-loading',
+  notFound: 'incident-not-found',
+  loadError: 'incident-load-error',
+  title: 'incident-title',
+  status: 'incident-status',
+  syncStatus: 'incident-sync-status',
+  notice: 'incident-notice',
+  joinForm: 'join-form',
+  joinName: 'join-name',
+  joinSubmit: 'join-submit',
+  joinError: 'join-error',
+  joinRetry: 'join-retry',
+  me: 'incident-me',
+  participantList: 'participant-list',
+  participantCount: 'participant-count',
+  leave: 'incident-leave',
+  end: 'incident-end',
+  endConfirm: 'incident-end-confirm',
+  endCancel: 'incident-end-cancel',
+  actionError: 'incident-action-error',
+  endedBanner: 'incident-ended',
+  leftPanel: 'incident-left',
+  rejoin: 'incident-rejoin',
+} as const;
+
+export const incidentRowTestId = (id: string) => `incident-row-${id}`;
+export const participantRowTestId = (id: string) => `participant-row-${id}`;

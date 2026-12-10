@@ -9,6 +9,7 @@ import { FaultController } from './control/faults.js';
 import { SimClient } from './control/sim-client.js';
 import { VideoController } from './control/video.js';
 import { incidentRouter } from './incidents/router.js';
+import { attachIncidentSocket } from './incidents/socket.js';
 import { IncidentStore } from './incidents/store.js';
 import { RetainedStore } from './socket/retained.js';
 import { attachSocket } from './socket/server.js';
@@ -97,6 +98,7 @@ export function createApp(opts: AppOptions) {
 
   const incidents = new IncidentStore();
   app.use('/api/incidents', incidentRouter(incidents));
+  attachIncidentSocket(hub.io, incidents, retained);
 
   app.get('/dashboard', (_req, res) => res.sendFile(join(publicDir, 'dashboard.html')));
   app.use('/dashboard', express.static(publicDir));

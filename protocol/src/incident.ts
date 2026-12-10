@@ -157,6 +157,31 @@ export interface PostMessageRequest {
 
 export const PARTICIPANT_TOKEN_HEADER = 'x-participant-token';
 
+// ---- Socket ----------------------------------------------------------------------
+
+/** Retained topic with `IncidentSummary[]`; use the normal `Subscribe { topic }`. */
+export const INCIDENTS_TOPIC = 'incidents';
+
+export const INCIDENT_SOCKET_EVENTS = {
+  /** client → server, with ack: enter an incident's live room. */
+  JOIN_ROOM: 'IncidentJoinRoom',
+  /** client → server: stop receiving an incident's events. */
+  LEAVE_ROOM: 'IncidentLeaveRoom',
+  /** server → client: one `IncidentEvent`, already filtered for this participant. */
+  EVENT: 'IncidentEvent',
+} as const;
+
+export interface JoinRoomRequest {
+  incidentId: string;
+  token: string;
+  /** Last seq the client has applied; the ack carries every event after it. */
+  afterSeq: number;
+}
+
+export type JoinRoomAck =
+  | { ok: true; participantId: string; events: IncidentEvent[] }
+  | { ok: false; code: string; error: string };
+
 // ---- Reducer ---------------------------------------------------------------------
 
 export function emptyIncidentState(): IncidentState {

@@ -13,10 +13,21 @@ export class SocketClient {
 
   private socket: Socket | null = null;
   private handlers = new Map<string, Set<Handler>>();
+  /** Plain server events (not topics): no Subscribe is sent for these. */
+  private eventHandlers = new Map<string, Set<Handler>>();
+  private connectListeners = new Set<() => void>();
   private statusListeners = new Set<(s: SocketStatus) => void>();
+  private target: { url: string; orgId: string } | null = null;
+
+  /** Connects unless already connected (or connecting) to the same server. */
+  ensureConnected(url: string, orgId: string): void {
+    if (this.socket && this.target?.url === url && this.target.orgId === orgId) return;
+    this.connect(url, orgId);
+  }
 
   connect(url: string, orgId: string): void {
     if (this.socket) this.disconnect();
+    this.target = { url, orgId };
     this.setStatus('connecting');
     const socket = io(url, {
       auth: { 'org-id': orgId },
@@ -31,6 +42,7 @@ export class SocketClient {
       for (const topic of this.handlers.keys()) {
         socket.emit(CLIENT_EVENTS.SUBSCRIBE, { topic });
       }
+      for (const cb of this.connectListeners) cb();
     });
 
     socket.on('connect_error', () => {
@@ -61,9 +73,8 @@ export class SocketClient {
     socket.io.on('reconnect_failed', () => this.setStatus('disconnected'));
 
     socket.onAny((event: string, payload: unknown) => {
-      const set = this.handlers.get(event);
-      if (!set) return;
-      for (const h of set) h(payload);
+      for (const h of this.handlers.get(event) ?? []) h(payload);
+      for (const h of this.eventHandlers.get(event) ?? []) h(payload);
     });
   }
 
@@ -73,7 +84,52 @@ export class SocketClient {
       this.socket.disconnect();
       this.socket = null;
     }
+    this.target = null;
     this.setStatus('disconnected');
+  }
+
+  /** Listen to a plain server event (no Subscribe). Survives reconnects. */
+  on(event: string, handler: Handler): () => void {
+    let set = this.eventHandlers.get(event);
+    if (!set) this.eventHandlers.set(event, (set = new Set()));
+    set.add(handler);
+    return () => {
+      set.delete(handler);
+      if (set.size === 0) this.eventHandlers.delete(event);
+    };
+  }
+
+  /**
+   * Called after every successful (re)connect, after topic subscriptions are re-sent.
+   * Use it to re-establish server-side state such as incident rooms.
+   */
+  onConnect(cb: () => void): () => void {
+    this.connectListeners.add(cb);
+    return () => {
+      this.connectListeners.delete(cb);
+    };
+  }
+
+  get connected(): boolean {
+    return this.socket?.connected ?? false;
+  }
+
+  /** Fire-and-forget emit; dropped when not connected. */
+  send(event: string, payload: unknown): void {
+    if (this.socket?.connected) this.socket.emit(event, payload);
+  }
+
+  /** Emit and wait for the server's ack; rejects when not connected or after `timeoutMs`. */
+  request<T>(event: string, payload: unknown, timeoutMs = 5000): Promise<T> {
+    const socket = this.socket;
+    if (!socket?.connected) return Promise.reject(new Error('socket not connected'));
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${event} timed out`)), timeoutMs);
+      socket.emit(event, payload, (reply: T) => {
+        clearTimeout(timer);
+        resolve(reply);
+      });
+    });
   }
 
   onStatus(cb: (s: SocketStatus) => void): () => void {

@@ -157,3 +157,36 @@ h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 }
 .video-state-reconnecting { color: var(--caution-30); }
 .video-state-live { color: var(--success-50); }
+
+/* Live Incident Response pages */
+/* The header reuses .cockpit-top, which sets grid-area: top, so this grid must name that area too. */
+.incident-shell { height: 100%; display: grid; grid-template-rows: 48px 1fr; grid-template-areas: 'top' 'body'; }
+.incident-shell > main { grid-area: body; min-height: 0; }
+.incident-lobby { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 12px; padding: 12px; align-items: start; overflow: auto; }
+.incident-main { padding: 12px; overflow: auto; }
+.incident-grid { display: grid; grid-template-columns: minmax(280px, 420px) minmax(280px, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 760px) { .incident-lobby, .incident-grid { grid-template-columns: 1fr; } }
+.panel.narrow { max-width: 460px; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.form input { background: var(--bg-level-2); border: 1px solid var(--outline-primary); border-radius: 6px; padding: 8px 10px; color: var(--text-1); font: inherit; }
+.form input:focus { outline: 2px solid var(--primary-200); outline-offset: 0; }
+.form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.field-error, .form-error { color: var(--error-50); font-size: 12px; display: inline-flex; align-items: center; gap: 8px; }
+.notice { background: var(--caution-container); color: var(--caution-30); border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+.small { font-size: 11px; }
+.subhead { margin-top: 12px; }
+.crumb { color: var(--text-2); text-decoration: none; }
+.crumb:hover { color: var(--text-1); }
+.incident-row, .participant-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--surface-default); }
+.incident-row a.btn { text-decoration: none; }
+.participant-row.presence-left { opacity: 0.6; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: 13px; }
+.facts dt { color: var(--text-2); }
+.facts dd { margin: 0; }
+.pill-incident-active, .pill-presence-online { background: var(--success-container); color: var(--success-50); }
+.pill-incident-ended, .pill-presence-left { background: var(--surface-default); color: var(--text-2); }
+.pill-presence-away { background: var(--caution-container); color: var(--caution-30); }
+.badge-sync-live { background: var(--success-container); color: var(--success-50); }
+.badge-sync-connecting, .badge-sync-resyncing { background: var(--caution-container); color: var(--caution-30); }
+.badge-sync-offline { background: var(--error-container); color: var(--error-50); }
