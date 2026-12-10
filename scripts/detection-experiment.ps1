@@ -50,7 +50,10 @@ function Set-ProductDefects([string]$ids) {
   Push-Location $root
   try {
     if ($ids) { $env:PRODUCT_DEFECTS = $ids } else { Remove-Item Env:PRODUCT_DEFECTS -ErrorAction SilentlyContinue }
+    # Docker writes progress to stderr; Windows PowerShell 5.1 would treat that as an error.
+    $ErrorActionPreference = 'Continue'
     docker compose up -d backend frontend 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "docker compose failed ($LASTEXITCODE)" }
   } finally {
     # The switch must never reach the test runner's environment.
     Remove-Item Env:PRODUCT_DEFECTS -ErrorAction SilentlyContinue
@@ -73,8 +76,10 @@ foreach ($spec in $Runs) {
   $started = (Get-Date).ToUniversalTime().ToString('o')
   Push-Location (Join-Path $root 'e2e')
   if (Test-Path env:PRODUCT_DEFECTS) { throw 'defect switch leaked into the test environment' }
+  $ErrorActionPreference = 'Continue'
   npm run baseline 2>&1 | Out-Null
   $exit = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
   Pop-Location
   $finished = (Get-Date).ToUniversalTime().ToString('o')
 

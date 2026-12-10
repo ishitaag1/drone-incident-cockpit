@@ -1,4 +1,5 @@
 ﻿import type { Browser, BrowserContext, LaunchOptions, Page, TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
 import { env } from './env.js';
 import { TelemetryTap } from './telemetry-tap.js';
 
@@ -115,12 +116,17 @@ export interface ActorOptions {
   /** Put a TelemetryTap on this person's live connection (see telemetry-tap.ts). */
   tap?: boolean;
   /**
-   * Run this person in a separate browser process, like a separate device. Contexts in one
-   * browser share its network service, so one person's network trouble (e.g. a map retrying
-   * hundreds of tile downloads while offline) can slow the others: use this for network tests.
+   * Run this person in a separate browser process, like a separate device. Default: yes for
+   * everyone after the first person in a test. Contexts in one browser share its GPU and network
+   * processes, so several live 3D maps in one browser starve each other: a click was measured
+   * waiting over 10 s for input acknowledgement, which no real responder (one page, own device)
+   * experiences. Pass `false` to share the main browser.
    */
   ownBrowser?: boolean;
 }
+
+/** Extra overall test time per additional person (see Cast.open). */
+const EXTRA_PERSON_BUDGET_MS = 30_000;
 
 /** Creates actors for one test and cleans them up afterwards. Teardown only: no assertions here. */
 export class Cast {
@@ -134,7 +140,13 @@ export class Cast {
 
   async open(name: string, opts: ActorOptions = {}): Promise<Actor> {
     let browser = this.browser;
-    if (opts.ownBrowser) {
+    if (this.actors.length > 0) {
+      // Each extra person is another browser with a live 3D map on the same machine; give the
+      // test that much more overall time. Product limits asserted inside the test (e.g. how fast
+      // a message reaches others) are unchanged.
+      test.info().setTimeout(test.info().timeout + EXTRA_PERSON_BUDGET_MS);
+    }
+    if (opts.ownBrowser ?? this.actors.length > 0) {
       browser = await this.browser.browserType().launch(this.launchOptions);
       this.extraBrowsers.push(browser);
     }

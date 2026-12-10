@@ -87,7 +87,14 @@ Status key:
 - **Retries:** none. Waits are for meaningful states, with limits; no fixed sleeps in assertions. The only timed windows are measurements: the video probe, the soak sampling, and the warm-up before the memory check.
 - **Moving truth:** map comparisons bracket the truth before and after each read, and wait for the next simulator tick between samples.
 - **Telemetry injection:** the drone's real frames are held back while injecting, and a sentinel frame proves the injected one was processed.
-- **Network tests:** the person who goes offline runs in their own browser process. People sharing one browser share its network service, which slowed the others (measured, then fixed).
+- **One browser per person:** everyone after the first person in a test runs in their own browser
+  process, like separate devices. In one shared browser, three or four live 3D maps starved each
+  other's GPU and network processes, and clicks waited over 10 s to be acknowledged. A single page
+  on its own blocked for at most about 0.2–1.5 s after joining (measured).
+- **Time budget:** each extra person adds 30 s to the test's overall time limit. Product limits
+  asserted inside tests, such as the 3 s delivery limit, are unchanged.
+- **Real bursts:** "impatient" clicks are sent as one real burst (`clickCount`), not as clicks
+  spaced about a second apart.
 - **State between tests:**
   - every test creates and ends its own incident;
   - faults are cleared, and the clearing is verified;
