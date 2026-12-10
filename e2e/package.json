@@ -1,0 +1,22 @@
+{
+  "name": "@cockpit/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent browser test harness: drives the running product from the user's side. Not an npm workspace on purpose, so it cannot import product code.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "baseline": "playwright test --project=level-1 --project=level-2 --project=level-3",
+    "test:l1": "playwright test --project=level-1",
+    "test:l2": "playwright test --project=level-2 --pass-with-no-tests",
+    "test:l3": "playwright test --project=level-3",
+    "self-check": "playwright test --project=self-check",
+    "report": "playwright show-report reports/html",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

@@ -18,6 +18,7 @@ package. No auth, no database, no external accounts. Nothing persists between re
 | `simulator/src/` | Drone and dock state machines, telemetry publisher | Node 20, socket.io-client | `index.ts` → `world.ts`, `drone.ts` |
 | `frontend/src/` | Cockpit UI | React 18, Vite 5, Cesium, Zustand 5 | `main.tsx` → `pages/CockpitPage.tsx` |
 | `video/` | MediaMTX config and four bundled clips in `samples/` | MediaMTX + ffmpeg | `mediamtx.yml` |
+| `e2e/` | Independent browser test harness against the running stack (own package, not a workspace) | Playwright | `playwright.config.ts`, see `e2e/README.md` |
 
 Key files:
 
@@ -45,6 +46,8 @@ docker compose down                       # stop
 
 npm test                                  # unit tests: protocol, backend, simulator, frontend (vitest)
 npm run typecheck                         # tsc for the same four
+
+cd e2e && npm ci && npm run baseline      # browser tests against the running stack (start it first)
 ```
 
 Ports: cockpit 4010, backend 4000, WHEP 8889, RTSP 8554, WebRTC media 8189.
