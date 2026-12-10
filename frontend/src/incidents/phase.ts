@@ -14,11 +14,14 @@ export type Phase =
   | { kind: 'leaving' }
   | { kind: 'ending' }
   | { kind: 'left' }
+  /** Took part but left before it ended: read-only record of an ended incident. */
+  | { kind: 'review' }
   | { kind: 'load_error'; message: string };
 
 export type PhaseAction =
   | { type: 'LOADED_MEMBER' }
   | { type: 'LOADED_GUEST'; notice?: string }
+  | { type: 'LOADED_REVIEW' }
   | { type: 'NOT_FOUND' }
   | { type: 'LOAD_FAILED'; message: string }
   | { type: 'RETRY_LOAD' }
@@ -39,6 +42,7 @@ type Kind = Phase['kind'];
 const ALLOWED: Record<PhaseAction['type'], readonly Kind[]> = {
   LOADED_MEMBER: ['loading'],
   LOADED_GUEST: ['loading'],
+  LOADED_REVIEW: ['loading'],
   NOT_FOUND: ['loading'],
   LOAD_FAILED: ['loading'],
   RETRY_LOAD: ['load_error'],
@@ -64,6 +68,8 @@ export function nextPhase(current: Phase, action: PhaseAction): Phase {
       return { kind: 'joined' };
     case 'LOADED_GUEST':
       return { kind: 'join', notice: action.notice };
+    case 'LOADED_REVIEW':
+      return { kind: 'review' };
     case 'NOT_FOUND':
       return { kind: 'not_found' };
     case 'LOAD_FAILED':

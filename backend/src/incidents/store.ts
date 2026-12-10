@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { applyIncidentEvent, emptyIncidentState, eventForViewer, messageVisibleTo } from '@cockpit/protocol';
 import type {
   ChatMessage,
@@ -13,6 +13,7 @@ import type {
   MessageAudience,
   Participant,
 } from '@cockpit/protocol';
+import { MemoryIncidentLog, type IncidentLog, type IncidentLogRecord } from './log.js';
 
 /** A rejected request. `status` is the HTTP status the router answers with. */
 export class IncidentError extends Error {
@@ -35,7 +36,7 @@ export type IncidentListener = (event: IncidentEvent) => void;
 interface Room {
   log: IncidentEvent[];
   state: IncidentState;
-  /** token → participant id */
+  /** SHA-256 of the token → participant id. Raw tokens are never stored. */
   tokens: Map<string, string>;
   /** opId → result of the first request with that opId */
   ops: Map<string, unknown>;
@@ -44,6 +45,23 @@ interface Room {
 export interface IncidentStoreOptions {
   now?: () => number;
   newToken?: () => string;
+  /** Where records are persisted and replayed from. Default: memory only (lost on restart). */
+  log?: IncidentLog;
+}
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** Highest N in ids like `inc-N`, `p-N`, `m-N`, `msg-N`, so new ids never collide after a replay. */
+function idNumber(id: string): number {
+  const n = Number(id.slice(id.lastIndexOf('-') + 1));
+  return Number.isInteger(n) ? n : 0;
+}
+
+export interface ReplayStats {
+  events: number;
+  incidents: number;
+  /** Lines that could not be read, plus events out of sequence. Logged at startup. */
+  skipped: number;
 }
 
 // ---- input checks ------------------------------------------------------------------
@@ -82,10 +100,15 @@ function opIdOf(v: unknown): string | undefined {
 }
 
 /**
- * In-memory incidents (assumption A8: lost on restart, like the rest of the starter kit).
- * Every change is appended to the incident's log with the next sequence number and then
- * folded into its state with the shared reducer, so the log is the source of truth.
+ * Incidents as append-only event logs. Every change is persisted, then appended to the
+ * incident's log with the next sequence number and folded into its state with the shared
+ * reducer, so the log is the source of truth and state can always be rebuilt from it.
  * Node runs this single-threaded, which is what makes the per-incident order total.
+ *
+ * Persistence (replaces assumption A8, approved): with a file log, events, token hashes and
+ * marker/message opIds survive a backend restart and are replayed on startup.
+ * Start/join opIds are kept in memory only (their reply holds a raw token, which is not
+ * stored), so a start/join retry that spans a restart is not deduplicated.
  */
 export class IncidentStore {
   private rooms = new Map<string, Room>();
@@ -95,10 +118,74 @@ export class IncidentStore {
   private counters = { incident: 0, participant: 0, marker: 0, message: 0 };
   private readonly now: () => number;
   private readonly newToken: () => string;
+  private readonly persist: IncidentLog;
+  readonly replay: ReplayStats;
 
   constructor(opts: IncidentStoreOptions = {}) {
     this.now = opts.now ?? (() => Date.now());
     this.newToken = opts.newToken ?? (() => randomUUID());
+    this.persist = opts.log ?? new MemoryIncidentLog();
+    this.replay = this.replayLog();
+  }
+
+  /** Rebuild every incident from the persisted records (no listeners are called). */
+  private replayLog(): ReplayStats {
+    const { records, skipped: unreadable } = this.persist.load();
+    let skipped = unreadable;
+    let events = 0;
+    const opRefs: Array<Extract<IncidentLogRecord, { k: 'op' }>> = [];
+    for (const r of records) {
+      if (r.k === 'event') {
+        const e = r.e;
+        let room = this.rooms.get(e.incidentId);
+        if (!room && e.type === 'incident.started') {
+          room = { log: [], state: emptyIncidentState(), tokens: new Map(), ops: new Map() };
+          this.rooms.set(e.incidentId, room);
+        }
+        if (!room || e.seq !== room.state.lastSeq + 1) {
+          skipped++;
+          continue;
+        }
+        room.log.push(e);
+        room.state = applyIncidentEvent(room.state, e);
+        events++;
+        this.bumpCounters(e);
+      } else if (r.k === 'token') {
+        this.rooms.get(r.incidentId)?.tokens.set(r.hash, r.participantId);
+      } else {
+        opRefs.push(r);
+      }
+    }
+    for (const ref of opRefs) {
+      const room = this.rooms.get(ref.incidentId);
+      const item = ref.kind === 'marker' ? room?.state.markers.find((m) => m.id === ref.id) : room?.state.messages.find((m) => m.id === ref.id);
+      if (room && item) room.ops.set(ref.key, item);
+    }
+    return { events, incidents: this.rooms.size, skipped };
+  }
+
+  private bumpCounters(e: IncidentEvent): void {
+    const c = this.counters;
+    if (e.type === 'incident.started') c.incident = Math.max(c.incident, idNumber(e.data.incident.id));
+    if (e.type === 'participant.joined') c.participant = Math.max(c.participant, idNumber(e.data.participant.id));
+    if (e.type === 'marker.added') c.marker = Math.max(c.marker, idNumber(e.data.marker.id));
+    if (e.type === 'message.posted') c.message = Math.max(c.message, idNumber(e.data.message.id));
+  }
+
+  private saveToken(room: Room, incidentId: string, participantId: string, token: string): void {
+    const hash = hashToken(token);
+    this.persist.append({ k: 'token', incidentId, participantId, hash });
+    room.tokens.set(hash, participantId);
+  }
+
+  private saveOp(room: Room, incidentId: string, key: string, kind: 'marker' | 'message', item: MapMarker | ChatMessage): void {
+    room.ops.set(key, item);
+    try {
+      this.persist.append({ k: 'op', incidentId, key, kind, id: item.id });
+    } catch (e) {
+      // The item itself is already stored; losing only the dedup record must not fail the request.
+      console.warn(`[incidents] could not persist opId ${key}: ${(e as Error).message}`);
+    }
   }
 
   /** Called with every appended event, unfiltered. The socket layer (P2) filters per viewer. */
@@ -127,7 +214,7 @@ export class IncidentStore {
   /** Participant id for a token, or a 401. */
   authenticate(incidentId: string, token: unknown): string {
     const room = this.room(incidentId);
-    const pid = typeof token === 'string' ? room.tokens.get(token) : undefined;
+    const pid = typeof token === 'string' ? room.tokens.get(hashToken(token)) : undefined;
     if (!pid) throw new IncidentError(401, 'unknown_token', 'missing or unknown participant token');
     return pid;
   }
@@ -172,12 +259,10 @@ export class IncidentStore {
       droneIds: 'all',
     };
     const room: Room = { log: [], state: emptyIncidentState(), tokens: new Map(), ops: new Map() };
-    this.rooms.set(incidentId, room);
-
     this.append(room, incidentId, at, { type: 'incident.started', actorId: participant.id, data: { incident } });
     this.append(room, incidentId, at, { type: 'participant.joined', actorId: participant.id, data: { participant } });
     const token = this.newToken();
-    room.tokens.set(token, participant.id);
+    this.saveToken(room, incidentId, participant.id, token);
 
     const result: JoinIncidentResponse = { participant, token, snapshot: this.snapshot(incidentId, participant.id) };
     if (opId) this.startOps.set(opId, result);
@@ -196,7 +281,7 @@ export class IncidentStore {
     const participant = this.newParticipant(incidentId, name, 'responder', location, at);
     this.append(room, incidentId, at, { type: 'participant.joined', actorId: participant.id, data: { participant } });
     const token = this.newToken();
-    room.tokens.set(token, participant.id);
+    this.saveToken(room, incidentId, participant.id, token);
 
     const result: JoinIncidentResponse = { participant, token, snapshot: this.snapshot(incidentId, participant.id) };
     if (opId) room.ops.set(`join:${opId}`, result);
@@ -243,7 +328,7 @@ export class IncidentStore {
       removedAt: null,
     };
     this.append(room, incidentId, at, { type: 'marker.added', actorId: participantId, data: { marker } });
-    if (key) room.ops.set(key, marker);
+    if (key) this.saveOp(room, incidentId, key, 'marker', marker);
     return marker;
   }
 
@@ -271,8 +356,31 @@ export class IncidentStore {
     const at = this.now();
     const message: ChatMessage = { id: `msg-${++this.counters.message}`, incidentId, authorId: participantId, text: msgText, to, createdAt: at };
     this.append(room, incidentId, at, { type: 'message.posted', actorId: participantId, data: { message } });
-    if (key) room.ops.set(key, message);
+    if (key) this.saveOp(room, incidentId, key, 'message', message);
     return message;
+  }
+
+  /**
+   * Record a simulator drone alert in every active incident (assumption A5: every incident
+   * sees every drone). The same alert (device, code, source timestamp) is recorded once.
+   * Returns how many incidents recorded it.
+   */
+  recordDroneAlert(deviceId: string, alert: { level?: unknown; code?: unknown; message?: unknown; timestamp?: unknown }): number {
+    const level = alert.level === 'info' || alert.level === 'warning' || alert.level === 'error' ? alert.level : null;
+    if (!level || typeof alert.code !== 'string' || typeof alert.message !== 'string') return 0;
+    const key = `alert:${deviceId}:${alert.code}:${typeof alert.timestamp === 'number' ? alert.timestamp : ''}`;
+    let n = 0;
+    for (const [incidentId, room] of this.rooms) {
+      if (room.state.incident?.status !== 'active' || room.ops.has(key)) continue;
+      this.append(room, incidentId, this.now(), {
+        type: 'drone.alert',
+        actorId: null,
+        data: { deviceId, level, code: alert.code, message: alert.message.slice(0, LIMITS.text) },
+      });
+      room.ops.set(key, true);
+      n++;
+    }
+    return n;
   }
 
   // ---- internals -------------------------------------------------------------------
@@ -319,8 +427,14 @@ export class IncidentStore {
     };
   }
 
+  /**
+   * The only way state changes. Persist first: if the write throws, nothing changes and the
+   * request fails (the client retries with the same opId), so no event is silently lost.
+   */
   private append(room: Room, incidentId: string, at: number, partial: NewEvent): IncidentEvent {
     const event = { ...partial, seq: room.state.lastSeq + 1, incidentId, at } as IncidentEvent;
+    this.persist.append({ k: 'event', e: event });
+    if (event.type === 'incident.started') this.rooms.set(incidentId, room);
     room.log.push(event);
     room.state = applyIncidentEvent(room.state, event);
     for (const l of this.listeners) l(event);

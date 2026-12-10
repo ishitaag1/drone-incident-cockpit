@@ -16,4 +16,6 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   videoAutostart: (env.VIDEO_AUTOSTART ?? 'true') === 'true',
+  /** JSON-lines file for incident history. Empty: memory only (lost on restart). */
+  incidentLogPath: env.INCIDENT_LOG_PATH ?? '',
 };

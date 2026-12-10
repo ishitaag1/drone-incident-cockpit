@@ -114,3 +114,18 @@ export const droneFieldTestId = (key: string) => `drone-field-${key}`;
 
 export const incidentRowTestId = (id: string) => `incident-row-${id}`;
 export const participantRowTestId = (id: string) => `participant-row-${id}`;
+
+/** Incident history / timeline (Prompt 8). */
+export const TIMELINE_TESTIDS = {
+  panel: 'timeline-panel',
+  list: 'timeline-list',
+  count: 'timeline-count',
+  loading: 'timeline-loading',
+  empty: 'timeline-empty',
+  error: 'timeline-error',
+  retry: 'timeline-retry',
+  scope: 'timeline-scope',
+  reviewBanner: 'incident-review-banner',
+} as const;
+
+export const timelineEventTestId = (seq: number) => `timeline-event-${seq}`;

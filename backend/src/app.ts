@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
-import { SYSTEM_TOPIC } from '@cockpit/protocol';
+import { SYSTEM_TOPIC, parseTopic } from '@cockpit/protocol';
 import type { Command, CommandAck, SystemStatusPayload } from '@cockpit/protocol';
 import { controlRouter } from './control/router.js';
 import { FaultController } from './control/faults.js';
@@ -11,6 +11,7 @@ import { SimClient } from './control/sim-client.js';
 import { VideoController } from './control/video.js';
 import { incidentRouter } from './incidents/router.js';
 import { attachIncidentSocket } from './incidents/socket.js';
+import { FileIncidentLog } from './incidents/log.js';
 import { IncidentStore } from './incidents/store.js';
 import { RetainedStore } from './socket/retained.js';
 import { attachSocket } from './socket/server.js';
@@ -24,6 +25,8 @@ export interface AppOptions {
   videoRtspInternal: string;
   videoWhepPublicUrl: string;
   videoSampleFiles: string[];
+  /** Incident history file; omit or empty for memory only. */
+  incidentLogPath?: string;
 }
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -36,6 +39,11 @@ export function createApp(opts: AppOptions) {
   const startedAt = Date.now();
   let simConnected = false;
   let faults: FaultController | undefined;
+  const incidents = new IncidentStore({ log: opts.incidentLogPath ? new FileIncidentLog(opts.incidentLogPath) : undefined });
+  if (opts.incidentLogPath) {
+    const r = incidents.replay;
+    console.log(`[backend] incident history: ${opts.incidentLogPath} (${r.incidents} incidents, ${r.events} events replayed, ${r.skipped} skipped)`);
+  }
 
   // Retained `system` topic. Emitted directly (not through publish()) so the telemetry
   // drop/delay faults cannot hide the simulator's own connection state.
@@ -63,6 +71,15 @@ export function createApp(opts: AppOptions) {
       simConnected = connected;
     },
     faults: () => faults,
+    onSimMessage: (msg) => {
+      const t = parseTopic(msg.topic);
+      if (t?.attribute !== 'alerts') return;
+      try {
+        incidents.recordDroneAlert(t.deviceId, (msg.payload ?? {}) as Record<string, unknown>);
+      } catch (e) {
+        console.warn(`[backend] could not record drone alert: ${(e as Error).message}`);
+      }
+    },
   });
   io = hub.io;
 
@@ -109,7 +126,6 @@ export function createApp(opts: AppOptions) {
 
   app.use('/api/control', controlRouter(sim, video, faults));
 
-  const incidents = new IncidentStore();
   app.use('/api/incidents', incidentRouter(incidents));
   attachIncidentSocket(hub.io, incidents, retained);
 

@@ -8,6 +8,16 @@ export interface IncidentStoreState {
   incidentId: string | null;
   /** The incident's state as of `state.lastSeq`, built with the shared reducer. */
   state: IncidentState;
+  /**
+   * The incident's event log as this viewer may see it (direct messages to others arrive
+   * as `redacted`), in seq order, one entry per seq. Filled from the full history fetch and
+   * from every live event, so a late joiner sees what happened before they arrived.
+   */
+  history: IncidentEvent[];
+  /** True once the full history (from seq 1) has been fetched for this incident. */
+  historyLoaded: boolean;
+  /** Add events to `history` (deduplicated by seq). `complete` marks a fetch from seq 1. */
+  mergeHistory: (events: IncidentEvent[], complete?: boolean) => void;
   /** Replace everything with a server snapshot (join, reload, resync). */
   load: (incidentId: string, snapshot: IncidentSnapshot) => void;
   /**
@@ -21,9 +31,26 @@ export interface IncidentStoreState {
 export const useIncidentStore = create<IncidentStoreState>((set, get) => ({
   incidentId: null,
   state: emptyIncidentState(),
+  history: [],
+  historyLoaded: false,
 
   load(incidentId, snapshot) {
-    set({ incidentId, state: { ...snapshot } });
+    // Same incident (reload, resync): keep history, it is keyed by seq and never changes.
+    if (get().incidentId === incidentId) set({ state: { ...snapshot } });
+    else set({ incidentId, state: { ...snapshot }, history: [], historyLoaded: false });
+  },
+
+  mergeHistory(events, complete = false) {
+    const { incidentId, history } = get();
+    const bySeq = new Map(history.map((e) => [e.seq, e]));
+    let changed = false;
+    for (const e of events) {
+      if (e.incidentId !== incidentId || bySeq.has(e.seq)) continue;
+      bySeq.set(e.seq, e);
+      changed = true;
+    }
+    if (changed) set({ history: [...bySeq.values()].sort((a, b) => a.seq - b.seq) });
+    if (complete && !get().historyLoaded) set({ historyLoaded: true });
   },
 
   receive(events) {
@@ -43,10 +70,12 @@ export const useIncidentStore = create<IncidentStoreState>((set, get) => ({
       }
     }
     if (state !== get().state) set({ state });
+    // Only what has been applied goes into history; events past a gap come back with the fill.
+    get().mergeHistory(events.filter((e) => e.seq <= state.lastSeq));
     return result;
   },
 
   clear() {
-    set({ incidentId: null, state: emptyIncidentState() });
+    set({ incidentId: null, state: emptyIncidentState(), history: [], historyLoaded: false });
   },
 }));

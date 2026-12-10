@@ -11,6 +11,8 @@ export interface SocketDeps {
   retained: RetainedStore;
   onCommand: (cmd: Command) => Promise<CommandAck>;
   onSimStatus: (connected: boolean) => void;
+  /** Every message from the simulator, before faults can drop or delay it (incident history). */
+  onSimMessage?: (msg: PublishMessage) => void;
   /** Set after construction so the controller can kick sockets through the hub. */
   faults?: () => FaultController | undefined;
 }
@@ -73,7 +75,10 @@ export function attachSocket(httpServer: HttpServer, deps: SocketDeps): SocketHu
   sim.on('connection', (socket) => {
     deps.onSimStatus(true);
     socket.on(SIM_EVENTS.PUBLISH, (msg: PublishMessage) => {
-      if (msg && typeof msg.topic === 'string') publish(msg);
+      if (msg && typeof msg.topic === 'string') {
+        deps.onSimMessage?.(msg);
+        publish(msg);
+      }
     });
     socket.on('disconnect', () => deps.onSimStatus(sim.sockets.size > 0));
   });

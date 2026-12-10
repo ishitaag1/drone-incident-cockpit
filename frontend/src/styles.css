@@ -236,3 +236,11 @@ h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .chip.active { background: var(--surface-selected); color: var(--text-1); border-color: var(--primary-100); }
 .marker-list .device-row { cursor: pointer; }
 .device-row.status-failed { border: 1px solid var(--error-30); }
+
+/* ---- incident history (Prompt 8) ---- */
+.timeline { list-style: none; margin: 0 0 8px; padding: 0; max-height: 260px; overflow-y: auto; font-size: 12px; }
+.timeline-row { display: grid; grid-template-columns: 74px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.timeline-time { color: var(--muted, #8a94a6); font-variant-numeric: tabular-nums; }
+.timeline-text { overflow-wrap: anywhere; }
+.timeline-row.tone-warning .timeline-text { color: #e8b04a; }
+.timeline-row.tone-error .timeline-text { color: #ef6b6b; }

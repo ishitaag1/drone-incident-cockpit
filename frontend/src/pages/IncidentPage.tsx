@@ -14,6 +14,8 @@ import { DroneWorkspace } from '../components/incident/DroneWorkspace';
 import { ChatPanel } from '../components/incident/ChatPanel';
 import { MarkerPanel } from '../components/incident/MarkerPanel';
 import { useCollaboration } from '../incidents/useCollaboration';
+import { TimelinePanel } from '../components/incident/TimelinePanel';
+import { TIMELINE_TESTIDS } from '../testids';
 
 const NAME_MAX = 60;
 
@@ -79,7 +81,15 @@ export function IncidentPage() {
             dispatch({ type: 'LOADED_MEMBER' });
             return;
           }
-          clearSession(id);
+          if (me && snap.incident.status === 'ended') {
+            // Took part, left before the end: may review the closed record (read-only).
+            useIncidentStore.getState().load(id, snap);
+            setSession(s);
+            dispatch({ type: 'LOADED_REVIEW' });
+            return;
+          }
+          // Left an incident that is still active: offer to join again. The stored session is
+          // kept so this tab can still review the record once the incident has ended.
           setSession(null);
           return await loadGuest('You left this incident. You can join again.');
         } catch (e) {
@@ -150,7 +160,7 @@ export function IncidentPage() {
       await incidentApi.leave(id, s.token).catch((e: ApiError) => {
         if (e.status !== 409) throw e;
       });
-      clearSession(id);
+      // Keep the stored session (not the live one): it lets this tab review the record after the end.
       setSession(null);
     });
 
@@ -165,6 +175,7 @@ export function IncidentPage() {
   };
 
   // ---- render -----------------------------------------------------------------------
+  const showWorkspace = inWorkspace || phase.kind === 'review';
   const title = incident?.title ?? summary?.title ?? id;
   const status = incident?.status ?? summary?.status;
   const participants = state?.participants ?? [];
@@ -215,7 +226,7 @@ export function IncidentPage() {
         </div>
       </header>
 
-      <main className={`incident-main ${(phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending') && incident ? 'incident-main-ws' : ''}`}>
+      <main className={`incident-main ${showWorkspace && incident ? 'incident-main-ws' : ''}`}>
         {phase.kind === 'loading' && (
           <p className="muted" data-testid={T.pageLoading}>
             Loading incident…
@@ -310,11 +321,16 @@ export function IncidentPage() {
           </section>
         )}
 
-        {(phase.kind === 'joined' || phase.kind === 'leaving' || phase.kind === 'ending') && incident && (
+        {showWorkspace && incident && (
           <div className="incident-workspace" data-testid={W.workspace}>
             <div className="ws-left">
             <section className="panel">
               <h2>Incident</h2>
+              {phase.kind === 'review' && (
+                <p className="notice" data-testid={TIMELINE_TESTIDS.reviewBanner}>
+                  Review: you left at {clock(me?.leftAt)}. This is the record as you are allowed to see it.
+                </p>
+              )}
               {ended && (
                 <p className="notice" data-testid={T.endedBanner}>
                   Ended at {clock(incident.endedAt)} by {participants.find((p) => p.id === incident.endedBy)?.name ?? incident.endedBy}. Read-only.
@@ -380,6 +396,7 @@ export function IncidentPage() {
               <>
                 <MarkerPanel incidentId={id} session={session} participants={participants} ended={ended} />
                 <ChatPanel incidentId={id} session={session} participants={participants} ended={ended} />
+                <TimelinePanel incidentId={id} session={session} participants={participants} />
               </>
             )}
             </div>

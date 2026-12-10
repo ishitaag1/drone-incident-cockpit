@@ -261,3 +261,39 @@ export function eventForViewer(event: IncidentEvent, participantId: string): Inc
   if (event.type !== 'message.posted' || messageVisibleTo(event.data.message, participantId)) return event;
   return { seq: event.seq, incidentId: event.incidentId, at: event.at, actorId: null, type: 'redacted', data: {} };
 }
+
+// ---- History ------------------------------------------------------------------------
+
+/**
+ * Stable identifier of an event: `<incidentId>#<seq>`. `seq` is assigned once by the server
+ * and never reused within an incident, so this never changes and never collides.
+ */
+export function eventId(event: Pick<IncidentEvent, 'incidentId' | 'seq'>): string {
+  return `${event.incidentId}#${event.seq}`;
+}
+
+/**
+ * The one ordering for history. Within an incident, `seq` (server-assigned, gap-free) is the
+ * order; `at` is informational and may repeat (two events in the same millisecond).
+ * Across incidents (e.g. an export): by `at`, then incident id, then `seq` as tie-breakers.
+ */
+export function compareEvents(a: IncidentEvent, b: IncidentEvent): number {
+  if (a.incidentId === b.incidentId) return a.seq - b.seq;
+  return a.at - b.at || (a.incidentId < b.incidentId ? -1 : 1) || a.seq - b.seq;
+}
+
+/**
+ * What the history records, and what it does not. Shown to users so the record never
+ * claims to be a complete audit.
+ */
+export const RECORDED_EVENT_TYPES: ReadonlyArray<Exclude<IncidentEventType, 'redacted'>> = [
+  'incident.started',
+  'incident.ended',
+  'participant.joined',
+  'participant.left',
+  // 'participant.presence' exists in the type but nothing emits it yet (away/grace period not built).
+  'marker.added',
+  'marker.removed',
+  'message.posted',
+  'drone.alert',
+];
