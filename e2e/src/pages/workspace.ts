@@ -75,7 +75,9 @@ export class MapView {
     return this.page.getByTestId('incident-map');
   }
   async ready(): Promise<void> {
-    await expect.poll(() => this.page.evaluate(() => !!window.__incidentMap), { message: 'map debug hook available' }).toBe(true);
+    await expect
+      .poll(() => this.page.evaluate(() => !!window.__incidentMap), { message: 'map debug hook available', timeout: 45_000 })
+      .toBe(true);
   }
   drones(): Promise<DrawnPoint[]> {
     return this.page.evaluate(() => window.__incidentMap?.drones() ?? []);

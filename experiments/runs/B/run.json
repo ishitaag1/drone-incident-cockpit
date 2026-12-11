@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-12-10T22:06:41.630Z",
+  "appUrl": "http://localhost:4010",
+  "apiUrl": "http://localhost:4000",
+  "browserChannel": "chrome",
+  "health": {
+    "status": "ok",
+    "simulator": "connected",
+    "video": "up",
+    "uptime": 9
+  },
+  "clearedFaultsBeforeRun": [],
+  "healthyAfterMs": 55
+}

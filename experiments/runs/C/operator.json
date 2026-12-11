@@ -1,0 +1,15 @@
+﻿{
+    "runId":  "C",
+    "operatorConfiguration":  "defects ON: D5",
+    "productDefects":  "D5",
+    "environment":  "normal (faults cleared, simulator reset and started before the run)",
+    "healthBeforeRun":  {
+                            "status":  "ok",
+                            "simulator":  "connected",
+                            "video":  "up",
+                            "uptime":  6
+                        },
+    "startedAt":  "2026-12-10T22:15:44.5565770Z",
+    "finishedAt":  "2026-12-10T22:26:25.7585508Z",
+    "suiteExitCode":  1
+}

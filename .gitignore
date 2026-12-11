@@ -3,3 +3,10 @@ dist
 .env
 *.log
 .DS_Store
+
+# Detection experiment: keep summaries, results, screenshots and logs in git; heavy traces and
+# HTML reports stay on disk only (regenerate with scripts/detection-experiment.ps1).
+experiments/runs/*/html/
+experiments/runs/*/artifacts/**/trace.zip
+experiments/runs/*/artifacts/**/*.webm
+experiments/runs/*/artifacts/.playwright-artifacts-*/

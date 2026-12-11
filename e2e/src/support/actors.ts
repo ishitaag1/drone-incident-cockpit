@@ -116,11 +116,11 @@ export interface ActorOptions {
   /** Put a TelemetryTap on this person's live connection (see telemetry-tap.ts). */
   tap?: boolean;
   /**
-   * Run this person in a separate browser process, like a separate device. Default: yes for
-   * everyone after the first person in a test. Contexts in one browser share its GPU and network
-   * processes, so several live 3D maps in one browser starve each other: a click was measured
-   * waiting over 10 s for input acknowledgement, which no real responder (one page, own device)
-   * experiences. Pass `false` to share the main browser.
+   * Run this person in a separate browser process, like a separate device. Contexts in one
+   * browser share its network service, so one person's network trouble (e.g. a map retrying
+   * hundreds of tile downloads while offline) can slow the others: use this for network tests.
+   * Not the default: each extra browser costs several hundred MB, and on an 8 GB laptop that
+   * pushed the machine into swapping, which slowed every test.
    */
   ownBrowser?: boolean;
 }
@@ -146,7 +146,7 @@ export class Cast {
       // a message reaches others) are unchanged.
       test.info().setTimeout(test.info().timeout + EXTRA_PERSON_BUDGET_MS);
     }
-    if (opts.ownBrowser ?? this.actors.length > 0) {
+    if (opts.ownBrowser) {
       browser = await this.browser.browserType().launch(this.launchOptions);
       this.extraBrowsers.push(browser);
     }

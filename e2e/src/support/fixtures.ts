@@ -137,6 +137,17 @@ export const test = base.extend<Fixtures>({
           people.push({ actor, view });
         }
       }
+      // Setup, not an assertion: like a responder who waits for their screen to settle, the test
+      // starts once every person's map is drawing drones. On this laptop several browsers starting
+      // 3D maps at once kept a page busy for over 10 s, so clicks made during start-up failed for
+      // reasons no single user sees. How quickly a page becomes usable is measured separately
+      // (performance tests).
+      for (const p of people) {
+        await p.view.map.ready();
+        await expect
+          .poll(async () => (await p.view.map.drones()).length, { message: `${p.actor.name}'s map is drawing drones`, timeout: 45_000 })
+          .toBeGreaterThan(0);
+      }
       return {
         incidentId,
         title,

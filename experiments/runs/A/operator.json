@@ -1,0 +1,15 @@
+﻿{
+    "runId":  "A",
+    "operatorConfiguration":  "all defects OFF",
+    "productDefects":  "",
+    "environment":  "normal (faults cleared, simulator reset and started before the run)",
+    "healthBeforeRun":  {
+                            "status":  "ok",
+                            "simulator":  "connected",
+                            "video":  "up",
+                            "uptime":  973
+                        },
+    "startedAt":  "2026-12-10T21:57:48.2820203Z",
+    "finishedAt":  "2026-12-10T22:06:27.1067692Z",
+    "suiteExitCode":  0
+}
